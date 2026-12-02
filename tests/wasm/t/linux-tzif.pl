@@ -32,11 +32,12 @@ my $footer       = "\n\n";
 is( local_hour( 'truncated', header( "\0", length $abbreviation ) . $local_type ), 12,
     'TZif with truncated abbreviations falls back to UTC' );
 
-# The first section advertises more bytes than the file contains. Its count
-# must be rejected even when a valid second section follows the short data.
-my $oversized = header( '2', 0xffffffff ) . ( "\0" x 5 );
-is( local_hour( 'oversized', $oversized . $block . $footer ), 12,
-    'TZif with an oversized first section falls back to UTC on wasm32' );
+# The first section's char count is 0xffffffff. glibc reads it as -1 and
+# skips the section by a 64-bit sum that wraps to 1 * 6 - 1 = 5 bytes, so it
+# uses the valid second section after the 5 bytes. Native glibc gives 14.
+my $wrapped = header( '2', 0xffffffff ) . ( "\0" x 5 );
+is( local_hour( 'wrapped', $wrapped . $block . $footer ), 14,
+    'TZif whose first-section skip wraps uses the second section, as glibc' );
 is( local_hour( 'valid', $block . $block . $footer ), 14,
     'TZif version 2 with UTC+02:00 is used' );
 

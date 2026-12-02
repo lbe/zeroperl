@@ -529,10 +529,17 @@ static unsigned char *lx_slurp(FILE *f, size_t *len) {
     return buf;
 }
 
-/* Parses TZif data. Returns 0 if glibc would reject it. */
+/* A TZif header count as glibc uses it: read as an int and widened to the
+   64-bit size_t of the hosts that the Linux mode reproduces. */
+static uint64_t lx_wide(uint32_t count) {
+    return (uint64_t)(int64_t)(int32_t)count;
+}
+
+/* Parses TZif data. Returns 0 if glibc would reject it. Every read is
+   checked against len. */
 static int lx_parse_tzif(const unsigned char *b, size_t len) {
     uint32_t isutcnt, isstdcnt, leapcnt, timecnt, typecnt, charcnt;
-    uint64_t need;
+    uint64_t need, skip;
     size_t pos = 0, i;
     int width = 4;
     unsigned char version;
@@ -548,20 +555,41 @@ static int lx_parse_tzif(const unsigned char *b, size_t len) {
         typecnt = lx_be32(b + pos + 36);
         charcnt = lx_be32(b + pos + 40);
         pos += 44;
-        /* The header counts are 32-bit, so size_t can wrap on wasm32. */
-        need = (uint64_t)timecnt * (width + 1) + (uint64_t)typecnt * 6 + charcnt +
-               (uint64_t)leapcnt * (width + 4) + isstdcnt + isutcnt;
-        if (need > len - pos)
+        /* Widening keeps the order of the counts, so 32-bit comparisons
+           give glibc's results. */
+        if (isstdcnt > typecnt || isutcnt > typecnt)
             return 0;
         if (width == 8 || version == 0)
             break;
-        /* Skip the 32-bit data to the 64-bit header. */
-        pos += (size_t)need;
+        /* glibc skips the 32-bit data with fseek by a sum of widened
+           counts. The sum wraps, so it can land anywhere in the file,
+           even before this header, but not before its start. */
+        skip = lx_wide(timecnt) * 5 + lx_wide(typecnt) * 6 + lx_wide(charcnt) +
+               lx_wide(leapcnt) * 8 + lx_wide(isstdcnt) + lx_wide(isutcnt);
+        if ((int64_t)skip < 0) {
+            if (0 - skip > pos)
+                return 0;
+            pos -= (size_t)(0 - skip);
+        } else {
+            if (skip > len - pos)
+                return 0;
+            pos += (size_t)skip;
+        }
         if (len - pos < 44 || memcmp(b + pos, "TZif", 4) != 0)
             return 0;
         width = 8;
     }
-    if (typecnt == 0 || isstdcnt > typecnt || isutcnt > typecnt)
+    /* The data must be in the file. A count of 2^31 or more is one that
+       glibc widens to a size it cannot allocate. */
+    need = (uint64_t)timecnt * (width + 1) + (uint64_t)typecnt * 6 + charcnt +
+           (uint64_t)leapcnt * (width + 4) + isstdcnt + isutcnt;
+    if (need > len - pos)
+        return 0;
+    /* After 64-bit data, glibc requires the footer's newline and at least
+       one more byte. */
+    if (width == 8 && len - pos - need < 2)
+        return 0;
+    if (typecnt == 0)
         return 0;
 
     lx_trans = calloc(timecnt ? timecnt : 1, sizeof *lx_trans);
@@ -768,6 +796,7 @@ static void lx_file_compute(int64_t t, long *corr, int *hit, struct tm *tm) {
     *hit = 0;
     if (lx_ntrans == 0 || t < lx_trans[0]) {
         /* Before the first transition: the first standard type. */
+        lx_tzname[0] = lx_tzname[1] = NULL;
         i = 0;
         while (i < lx_ntypes && lx_types[i].isdst) {
             if (!lx_tzname[1])
@@ -784,6 +813,8 @@ static void lx_file_compute(int64_t t, long *corr, int *hit, struct tm *tm) {
                     break;
                 }
         }
+        if (!lx_tzname[1])
+            lx_tzname[1] = lx_tzname[0];
         ty = &lx_types[i];
     } else {
         if (t >= lx_trans[lx_ntrans - 1]) {

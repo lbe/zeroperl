@@ -130,7 +130,7 @@ time_t ZP_PUBLIC(mktime)(struct tm *tm) {
 /*
  * strftime.
  *
- * Each host's strftime, as measured (tests/tz/probe/sfprobe.c):
+ * Each host's strftime, as measured, and checked by tests/tz/probe/tzprobe.c:
  *
  *   linux    %z: nothing if tm_isdst < 0, else tm_gmtoff as +hhmm.
  *            %Z: tm_zone if not NULL or ""; else, if tm_isdst >= 0, tzset

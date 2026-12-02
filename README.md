@@ -204,7 +204,43 @@ providing the extracted prefix tree. It assumes the build was produced with
 > **Note:** The first argument passed to Perl **must** be `zeroperl`.
 > Depending on your runtime, you may need to map `/dev/null` as a preopen.
 
+### Time zones
+
 The guest uses UTC by default. Set `ZEROPERL_TZ_RULES` in the guest environment
-to `linux`, `darwin`, `freebsd`, or `windows` to enable the corresponding
-host time zone rules. See [zeroperl limitations](LIMITATIONS.md) for host
-requirements, known differences, and their release history.
+to make `localtime`, `mktime`, `tzset` and `POSIX::strftime` behave as native
+Perl does on a host:
+
+| Value | Reproduces | Zone files the guest reads |
+| --- | --- | --- |
+| `linux` | glibc | `/etc/localtime` when `TZ` is unset; other names under `$TZDIR`, else `/usr/share/zoneinfo`, including `posixrules` |
+| `darwin` | macOS libc | `/etc/localtime` when `TZ` is unset; other names under `/var/db/timezone/zoneinfo` |
+| `freebsd` | FreeBSD libc | `/etc/localtime` when `TZ` is unset; other names under `/usr/share/zoneinfo` |
+| `windows` | Windows C runtime (UCRT, or msvcrt for Perl 5.16.3) | none |
+
+zeroperl reads `ZEROPERL_TZ_RULES` once, the first time it needs it. `TZ`
+is read as the selected host reads it. For the Unix modes, the host must make
+its zone files visible in the guest at the paths above. Only `linux` mode
+reads `TZDIR`, as glibc does.
+
+In `windows` mode with `TZ` unset or empty, the system zone comes from
+`ZEROPERL_TZ_WINDOWS`. It holds the fields of Windows'
+`GetTimeZoneInformation`, separated by `;`:
+
+```text
+Bias;StandardName;StandardBias;StandardDate;DaylightName;DaylightBias;DaylightDate
+```
+
+Biases are in minutes, as Windows gives them. Each date is
+`wYear,wMonth,wDayOfWeek,wDay,wHour,wMinute,wSecond`. A month of 0 means no
+DST. With a year of 0, `wDay` is the week of the month, from 1 to 5, where 5
+means the last. US Central time is:
+
+```text
+360;Central Standard Time;0;0,11,0,1,2,0,0;Central Daylight Time;-60;0,3,0,2,2,0,0
+```
+
+Without `ZEROPERL_TZ_WINDOWS`, or if it is malformed, the C runtime's
+default, Pacific time, applies.
+
+See [zeroperl limitations](LIMITATIONS.md) for known differences from native
+Perl and their release history.

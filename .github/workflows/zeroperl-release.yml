@@ -179,6 +179,35 @@ jobs:
           name: exiftool-${{ matrix.name }}
           path: output/${{ matrix.name }}/exiftool.min.pl
 
+  # Compares stubs/tz with the native C library, natively (tests/tz/probe).
+  # Debian trixie has glibc 2.41, the version the linux mode reproduces.
+  tz-native-linux:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Install compiler, perl and zone files
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends gcc libc6-dev perl tzdata
+
+      - name: Compare linux mode with glibc
+        run: |
+          sh tests/tz/probe/glibc-extra.sh /usr/share/zoneinfo /tmp/tz-extra
+          EXTRA_SPECS=/tmp/tz-extra/specs.txt \
+            sh tests/tz/probe/compare.sh linux /usr/share/zoneinfo /tmp/tz-linux -q
+
+  tz-native-darwin:
+    runs-on: macos-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Compare darwin mode with macOS libc
+        run: sh tests/tz/probe/compare.sh darwin /var/db/timezone/zoneinfo /tmp/tz-darwin -q
+
   publish:
     needs: build
     runs-on: ubuntu-latest
