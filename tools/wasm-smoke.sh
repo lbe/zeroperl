@@ -1,6 +1,16 @@
 #!/bin/sh
 set -e
 
+# Runs exiftool.min.pl against the smoke corpus with the NATIVE build Perl
+# (or the host perl for local output), with PERL5LIB pointing at the wasm
+# prefix, and records any "Can't locate" paths in gen/wasm-missing-paths.txt.
+#
+# This does not run zeroperl.wasm. The native Perl has its own POSIX and
+# Unicode tables on @INC, so a missing XS module or missing unicore tables in
+# the wasm prefix go unnoticed here; failures caught by eval { require ... }
+# are not logged either. tools/wasm-smoke.mjs, tools/wasm-unit.mjs and
+# tools/exiftool-integration.mjs test the real wasm.
+
 ROOT="${1:-.}"
 SMOKE_SRC="$ROOT/tests/smoke"
 SMOKE_TMP="${TMPDIR:-/tmp}/zeroperl-smoke.$$"

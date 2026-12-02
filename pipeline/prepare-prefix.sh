@@ -10,10 +10,11 @@ set -e
 #   - Copy ExifTool site-lib files into the prefix (if built)
 #   - Strip binaries, .so, .a, .pod, and headers
 #   - Remove dead code via delete.js (tools/delete.txt manifest)
-#   - Restore unicore/Heavy.pl for Perl < 5.18 if needed
-#   - Install File::Glob shim if missing
-#   - Strip unicore tables for full-shrink builds
+#   - Prune and strip the unicore tables (Perl <= 5.30) or remove them
+#     (Perl >= 5.32) via unicore-strip.pl
+#   - Install the POSIX shim and the File::Glob shim if missing
 #   - Run perltidy over all .pm/.pl files (optional TRIM step)
+#   - Check the prefix contents via check-prefix.pl
 #   - Generate the SFS header (zeroperl.h) via sfs.js
 
 PERL_VERSION="${PERL_VERSION:-5.42.2}"
@@ -67,7 +68,12 @@ if [ "$BUILD_EXIFTOOL" = "true" ]; then
             echo "error: missing or empty traced file list: $REPO_DIR/gen/traced-files.txt" >&2
             exit 1
         fi
-        rm -rf "/zeroperl/lib/$PERL_VERSION/wasm32-wasi/File" "/zeroperl/lib/$PERL_VERSION/wasm32-wasi/Image"
+        # Remove only ExifTool's own files. wasm32-wasi/File also holds
+        # core modules (File::Spec on Perl 5.42, File::Glob), which stay.
+        rm -rf "/zeroperl/lib/$PERL_VERSION/wasm32-wasi/Image"
+        (cd "$SITE_PERL" && find File -type f) | while IFS= read -r relpath; do
+            rm -f "/zeroperl/lib/$PERL_VERSION/wasm32-wasi/$relpath"
+        done
         mkdir -p "/zeroperl/lib/$PERL_VERSION/wasm32-wasi/File" "/zeroperl/lib/$PERL_VERSION/wasm32-wasi/Image"
         copy_traced_site_files "$REPO_DIR/gen/traced-files.txt" "$SITE_PERL"
     fi
@@ -75,19 +81,20 @@ fi
 
 node "$REPO_DIR/tools/delete.js" "$REPO_DIR/tools/delete.txt" /zeroperl "$PERL_VERSION"
 
-# unicore/Heavy.pl is required by utf8_heavy.pl -> constant.pm on Perl < 5.18.
-# delete.js removes the entire unicore directory, but Heavy.pl must be
-# restored for versions where it shipped in core.
-# Perl 5.18+ restructured unicore and no longer has Heavy.pl.
-PERL_MAJOR=$(echo "$PERL_VERSION" | cut -d. -f1)
-PERL_MINOR=$(echo "$PERL_VERSION" | cut -d. -f2)
-if [ "$PERL_MAJOR" -eq 5 ] && [ "$PERL_MINOR" -lt 18 ]; then
-    HEAVY_SRC="$WASM_DIR/lib/$PERL_VERSION/unicore/Heavy.pl"
-    if [ -f "$HEAVY_SRC" ]; then
-        mkdir -p "/zeroperl/lib/$PERL_VERSION/unicore"
-        cp "$HEAVY_SRC" "/zeroperl/lib/$PERL_VERSION/unicore/Heavy.pl"
-        echo "Restored unicore/Heavy.pl for Perl $PERL_VERSION"
-    fi
+# Unicode tables. Perl 5.30 and earlier load them at run time through
+# utf8_heavy.pl (constant.pm, \w, \p{...} and case mapping above Latin-1
+# need them), so they are kept with unused files removed and comments
+# stripped. Perl 5.32 and later have the tables built in, so unicore is
+# removed. See tools/unicore-strip.pl.
+perl "$REPO_DIR/tools/unicore-strip.pl" --perl-version "$PERL_VERSION" \
+    "/zeroperl/lib/$PERL_VERSION"
+
+# POSIX is not built for WASI (noextensions in hints-wasi.sh). Install the
+# pure-Perl shim, which provides strftime and tzset through Time::Piece.
+if [ ! -f "/zeroperl/lib/$PERL_VERSION/POSIX.pm" ] && \
+   [ ! -f "/zeroperl/lib/$PERL_VERSION/wasm32-wasi/POSIX.pm" ]; then
+    cp "$REPO_DIR/tools/posix-shim.pm" "/zeroperl/lib/$PERL_VERSION/POSIX.pm"
+    echo "Installed POSIX shim as lib/$PERL_VERSION/POSIX.pm"
 fi
 
 if [ -f "$REPO_DIR/tools/file-glob-shim.pm" ] && \
@@ -96,10 +103,6 @@ if [ -f "$REPO_DIR/tools/file-glob-shim.pm" ] && \
     mkdir -p "/zeroperl/lib/$PERL_VERSION/wasm32-wasi/File"
     cp "$REPO_DIR/tools/file-glob-shim.pm" \
        "/zeroperl/lib/$PERL_VERSION/wasm32-wasi/File/Glob.pm"
-fi
-
-if [ "$ZEROPERL_SHRINK" = "full" ] && [ -x "$REPO_DIR/tools/unicore-strip.pl" ]; then
-    perl "$REPO_DIR/tools/unicore-strip.pl" "/zeroperl/lib/$PERL_VERSION"
 fi
 
 if [ "$TRIM" = "true" ]; then
@@ -131,6 +134,11 @@ if [ "$TRIM" = "true" ]; then
     done < "$TIDY_LIST"
     rm -f "$TIDY_LIST"
 fi
+
+# Fail the build if modules zeroperl needs at run time are missing. The
+# Perl 5.16-5.18 build ignores make failures, so this is the first check
+# that would notice a module left out of the prefix.
+perl "$REPO_DIR/tools/check-prefix.pl" --prefix /zeroperl --perl-version "$PERL_VERSION"
 
 mkdir -p "$REPO_DIR/gen"
 

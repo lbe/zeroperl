@@ -67,7 +67,7 @@ d_uselocale='undef'
 d_duplocale='undef'
 d_freelocale='undef'
 d_querylocale='undef'
-static_ext='mro Time/HiRes File/Glob Sys/Hostname PerlIO/via PerlIO/mmap PerlIO/encoding attributes Unicode/Collate Digest/MD5 Digest/SHA Math/BigInt/FastCalc Data/Dumper I18N/Langinfo Time/Piece IO Hash/Util/FieldHash Hash/Util Filter/Util/Call Encode/Unicode Encode Encode/JP Encode/KR Encode/EBCDIC Encode/CN Encode/Symbol Encode/Byte Encode/TW Compress/Raw/Zlib Compress/Raw/Bzip2 MIME/Base64 Cwd List/Util Fcntl Opcode'
+static_ext='mro Time/HiRes File/Glob Sys/Hostname PerlIO/via PerlIO/mmap PerlIO/encoding attributes Unicode/Collate Digest/MD5 Digest/SHA Math/BigInt/FastCalc Data/Dumper I18N/Langinfo Time/Piece IO Hash/Util/FieldHash Hash/Util Filter/Util/Call Encode/Unicode Encode Encode/JP Encode/KR Encode/EBCDIC Encode/CN Encode/Symbol Encode/Byte Encode/TW Compress/Raw/Zlib Compress/Raw/Bzip2 MIME/Base64 Cwd List/Util Fcntl Opcode Storable'
 HINTS_538
 fi
 
@@ -83,8 +83,8 @@ HINTS_OLD_FLAGS
 
     # Extension list: all OLD_PERL versions use the same set
     # (POSIX, Socket, etc. need sys/wait.h and other WASI-missing headers)
-    WASI_STATIC_EXT="mro Time/HiRes File/Glob Sys/Hostname PerlIO/via PerlIO/encoding attributes Unicode/Normalize re Digest/MD5 Digest/SHA Math/BigInt/FastCalc Data/Dumper I18N/Langinfo IO Hash/Util Filter/Util/Call Encode Compress/Raw/Zlib Compress/Raw/Bzip2 MIME/Base64 Cwd List/Util Fcntl Opcode Unicode/Collate Time/Piece Hash/Util/FieldHash PerlIO/mmap"
-    WASI_NOEXT="POSIX Socket Devel/Peek Sys/Syslog B Storable threads threads/shared IPC/SysV SDBM_File File/DosGlob Errno"
+    WASI_STATIC_EXT="mro Time/HiRes File/Glob Sys/Hostname PerlIO/via PerlIO/encoding attributes Unicode/Normalize re Digest/MD5 Digest/SHA Math/BigInt/FastCalc Data/Dumper I18N/Langinfo IO Hash/Util Filter/Util/Call Encode Compress/Raw/Zlib Compress/Raw/Bzip2 MIME/Base64 Cwd List/Util Fcntl Opcode Unicode/Collate Time/Piece Hash/Util/FieldHash PerlIO/mmap Storable"
+    WASI_NOEXT="POSIX Socket Devel/Peek Sys/Syslog B threads threads/shared IPC/SysV SDBM_File File/DosGlob Errno"
 
     cat >> "$WASM_DIR/hints/wasi.sh" << HINTS
 # 5.18 and earlier overrides (built for $PERL_VERSION)

@@ -118,8 +118,16 @@ RUN make -C /build/repo/tests/sfs test-sfs
 
 RUN if [ "$BUILD_EXIFTOOL" = "true" ]; then /build/repo/tools/wasm-smoke.sh /build/repo; fi
 
+# Unit tests for the build tools, run with the native Perl of the target
+# version (the POSIX shim is compared with its real POSIX, and the stripped
+# Unicode tables with the originals in /build/native/lib/unicore).
+COPY Makefile /build/repo/
+COPY tests/unit/ /build/repo/tests/unit/
+RUN make -C /build/repo test-unit-native \
+      PERL=/build/native/prefix/bin/perl PROVE=/build/native/prefix/bin/prove
 
-FROM wasi-perl AS final
+
+FROM wasi-perl AS wasm
 
 ARG STACK_SIZE=8388608
 ARG INITIAL_MEMORY=33554432
@@ -148,6 +156,31 @@ RUN mkdir -p /artifacts && \
     cp -r /zeroperl /artifacts/perl-wasi-prefix && \
     [ "${BUILD_EXIFTOOL}" = "true" ] && [ -f /build/repo/exiftool.min.pl ] && \
         cp /build/repo/exiftool.min.pl /artifacts/ || true
+
+
+# Run the wasm tests against the linked binary. A separate stage so that
+# `--target wasm` still yields the binary when these tests fail.
+FROM wasm AS final
+
+COPY tests/node/ /build/repo/tests/node/
+COPY tests/wasm/ /build/repo/tests/wasm/
+COPY tests/fixtures/ /build/repo/tests/fixtures/
+
+RUN make -C /build/repo test-unit-node
+
+RUN prefix_arg=""; \
+    if [ "${ZEROPERL_EMBED_PREFIX}" = "false" ]; then prefix_arg="PREFIX=/zeroperl"; fi; \
+    make -C /build/repo test-unit-wasm WASM=/build/wasm/zeroperl.wasm ${prefix_arg}
+
+RUN prefix_arg=""; \
+    if [ "${ZEROPERL_EMBED_PREFIX}" = "false" ]; then prefix_arg="PREFIX=/zeroperl"; fi; \
+    make -C /build/repo size-report WASM=/build/wasm/zeroperl.wasm PREFIX_DIR=/zeroperl && \
+    cp /build/repo/gen/prefix-size-report.json /build/repo/gen/prefix-size-report.txt /artifacts/ && \
+    if [ "${BUILD_EXIFTOOL}" = "true" ]; then \
+      make -C /build/repo test-integration WASM=/build/wasm/zeroperl.wasm \
+        EXIFTOOL=/build/repo/exiftool.min.pl PREFIX_DIR=/zeroperl ${prefix_arg} \
+        REPORT=/artifacts/zeroperl-changes-feedback.md; \
+    fi
 
 
 FROM debian:trixie-slim

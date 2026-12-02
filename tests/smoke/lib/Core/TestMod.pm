@@ -59,29 +59,33 @@ sub run {
         1;
     } or push @errors, "regex/string: $@";
 
-    # ── Tier 2: version-conditional ───────────────────────────────────────────
+    # ── Tier 2: prefix-dependent ─────────────────────────────────────────────
 
-    # File::Spec — core since 5.5, but may be stripped by wasm-opt in full-shrink
-    # builds or missing from the embedded SFS.
+    # File::Spec — core since 5.5.
     eval {
         require File::Spec;
         my $cat = File::Spec->catfile('a', 'b', 'c');
         die "File::Spec->catfile" unless $cat && $cat =~ m{a};
         1;
-    } or do {
-        push @skipped, "File::Spec";
-    };
+    } or push @errors, "File::Spec: $@";
 
-    # Data::Dumper — core since 5.6, but depends on constant.pm which depends on
-    # unicore/Heavy.pl (via utf8_heavy.pl) on Perl < 5.18.  The unicore directory
-    # is trimmed from the prefix in some builds.
+    # Data::Dumper — uses constant.pm, which needs the Unicode tables
+    # (unicore, via utf8_heavy.pl) on Perl 5.30 and earlier.
+    # Known defect: on Perl 5.16 under WASI the XS dumper dies with
+    # "panic: snprintf buffer overflow". Only that failure, on 5.16, is
+    # reported as skipped; any other failure is an error.
     eval {
         require Data::Dumper;
         my $s = Data::Dumper::Dumper([1, 2, 3]);
         die "Data::Dumper" unless $s && $s =~ /\d/;
         1;
     } or do {
-        push @skipped, "Data::Dumper";
+        if ($] >= 5.016 && $] < 5.017 && $@ =~ /panic: snprintf buffer overflow/) {
+            push @skipped, "Data::Dumper (known Perl 5.16 WASI defect: XS panic: snprintf buffer overflow)";
+        }
+        else {
+            push @errors, "Data::Dumper: $@";
+        }
     };
 
     # IO::File — core since 5.4, but new_tmpfile does not work in WASI (no tmpdir).
@@ -98,40 +102,41 @@ sub run {
         $fh->close;
         die "IO::File roundtrip" unless $line eq "test\n";
         1;
-    } or do {
-        push @skipped, "IO::File";
-    };
+    } or push @errors, "IO::File: $@";
 
-    # Encode — core since 5.8, but depends on unicore/Heavy.pl on older perls.
+    # Encode — uses constant.pm, which needs the Unicode tables on Perl <= 5.30.
     eval {
         require Encode;
         my $enc = Encode::encode('UTF-8', 'hello');
         my $dec = Encode::decode('UTF-8', $enc);
         die "Encode roundtrip" unless $dec eq 'hello';
         1;
-    } or do {
-        push @skipped, "Encode";
-    };
+    } or push @errors, "Encode: $@";
 
-    # File::Glob — core since 5.6, may be stripped or unavailable.
+    # Storable — XS; Encode loads it on Perl 5.28 and later.
+    eval {
+        require Storable;
+        my $copy = Storable::dclone({ a => [1, 2] });
+        die "Storable::dclone" unless $copy->{a}[1] == 2;
+        1;
+    } or push @errors, "Storable: $@";
+
+    # File::Glob — XS, or tools/file-glob-shim.pm.
     eval {
         require File::Glob;
         my @files = File::Glob::bsd_glob('*');
         die "File::Glob" unless @files >= 0;
         1;
-    } or do {
-        push @skipped, "File::Glob";
-    };
+    } or push @errors, "File::Glob: $@";
 
-    # POSIX — not built in the WASI configuration (noextensions).
+    # POSIX — the XS extension is not built for WASI; tools/posix-shim.pm
+    # provides strftime and tzset.
     eval {
         require POSIX;
-        my $ceil = POSIX::ceil(1.5);
-        die "POSIX::ceil" unless $ceil == 2;
+        my $date = POSIX::strftime("%Y-%m-%d", 0, 0, 0, 15, 0, 124);
+        die "POSIX::strftime returned $date" unless $date eq "2024-01-15";
         1;
-    } or do {
-        push @skipped, "POSIX";
-    };
+    } or push @errors, "POSIX: $@";
 
     return (\@errors, \@skipped);
 }

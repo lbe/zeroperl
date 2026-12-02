@@ -27,6 +27,7 @@ Opcode
 PerlIO/encoding
 PerlIO/mmap
 PerlIO/via
+Storable
 Sys/Hostname
 Time/HiRes
 Time/Piece

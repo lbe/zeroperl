@@ -1,6 +1,8 @@
 name: zeroperl Release
 
 on:
+  push:
+    branches: [dev]
   workflow_dispatch:
     inputs:
       tag:
@@ -29,22 +31,22 @@ jobs:
       matrix:
         include:
           - name: exiftool-5.16.3
-            perl-version: ${{ inputs.perl-version-legacy }}
+            perl-version: ${{ inputs.perl-version-legacy || '5.16.3' }}
             shrink-mode: full
             embed-prefix: true
             build-exiftool: true
           - name: exiftool-5.42.2
-            perl-version: ${{ inputs.perl-version-latest }}
+            perl-version: ${{ inputs.perl-version-latest || '5.42.2' }}
             shrink-mode: full
             embed-prefix: true
             build-exiftool: true
           - name: perl-only-5.16.3
-            perl-version: ${{ inputs.perl-version-legacy }}
+            perl-version: ${{ inputs.perl-version-legacy || '5.16.3' }}
             shrink-mode: off
             embed-prefix: true
             build-exiftool: false
           - name: perl-only-5.42.2
-            perl-version: ${{ inputs.perl-version-latest }}
+            perl-version: ${{ inputs.perl-version-latest || '5.42.2' }}
             shrink-mode: off
             embed-prefix: true
             build-exiftool: false
@@ -67,7 +69,7 @@ jobs:
 
           docker build \
             --build-arg PERL_VERSION=${{ matrix.perl-version }} \
-            --build-arg EXIFTOOL_VERSION=${{ inputs.exiftool-version }} \
+            --build-arg EXIFTOOL_VERSION=${{ inputs.exiftool-version || '13.55' }} \
             --build-arg BUILD_EXIFTOOL=${{ matrix.build-exiftool }} \
             --build-arg TRIM=true \
             --build-arg ZEROPERL_SHRINK=${{ matrix.shrink-mode }} \
@@ -85,7 +87,7 @@ jobs:
           docker build \
             --target wasi-perl \
             --build-arg PERL_VERSION=${{ matrix.perl-version }} \
-            --build-arg EXIFTOOL_VERSION=${{ inputs.exiftool-version }} \
+            --build-arg EXIFTOOL_VERSION=${{ inputs.exiftool-version || '13.55' }} \
             --build-arg BUILD_EXIFTOOL=${{ matrix.build-exiftool }} \
             --build-arg TRIM=true \
             --build-arg ZEROPERL_SHRINK=${{ matrix.shrink-mode }} \
@@ -115,7 +117,7 @@ jobs:
           docker build \
             --target wasi-perl \
             --build-arg PERL_VERSION=${{ matrix.perl-version }} \
-            --build-arg EXIFTOOL_VERSION=${{ inputs.exiftool-version }} \
+            --build-arg EXIFTOOL_VERSION=${{ inputs.exiftool-version || '13.55' }} \
             --build-arg BUILD_EXIFTOOL=${{ matrix.build-exiftool }} \
             --build-arg TRIM=true \
             --build-arg ZEROPERL_SHRINK=${{ matrix.shrink-mode }} \
@@ -143,6 +145,17 @@ jobs:
         if: ${{ matrix.build-exiftool == true && matrix.embed-prefix == true }}
         run: node tools/wasm-smoke.mjs output/${{ matrix.name }}/zeroperl.wasm output/${{ matrix.name }}/exiftool.min.pl
 
+      - name: Node tool unit tests (${{ matrix.name }})
+        run: make test-unit-node
+
+      - name: WASM unit tests (${{ matrix.name }})
+        if: ${{ matrix.embed-prefix == true }}
+        run: make test-unit-wasm OUTPUT=output/${{ matrix.name }}
+
+      - name: ExifTool integration test (${{ matrix.name }})
+        if: ${{ matrix.build-exiftool == true && matrix.embed-prefix == true }}
+        run: make test-integration OUTPUT=output/${{ matrix.name }}
+
       - name: Upload WASM artifacts (${{ matrix.name }})
         uses: actions/upload-artifact@v7
         with:
@@ -169,7 +182,7 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
-    if: ${{ inputs.tag != '' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' }}
     permissions:
       contents: write
 

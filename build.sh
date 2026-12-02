@@ -114,9 +114,26 @@ ${CONTAINER_CMD} run --rm zeroperl:latest sh -c 'cd /artifacts && tar cf - .' | 
 
 # Core smoke test: wasm-smoke.mjs runs core + core-mod (+ ExifTool if available)
 if [ "${ZEROPERL_EMBED_PREFIX}" = "true" ]; then
-    node tools/wasm-smoke.mjs output/zeroperl.wasm
+    if [ -f output/exiftool.min.pl ]; then
+        node tools/wasm-smoke.mjs output/zeroperl.wasm output/exiftool.min.pl
+    else
+        node tools/wasm-smoke.mjs output/zeroperl.wasm
+    fi
 else
     node tools/wasm-smoke.mjs output/zeroperl.wasm output/perl-wasi-prefix
+fi
+
+# Tests inside the wasm, and the ExifTool integration test when ExifTool was
+# built. The integration test writes gen/zeroperl-changes-feedback.md.
+MAKE_PREFIX=()
+if [ "${ZEROPERL_EMBED_PREFIX}" != "true" ]; then
+    MAKE_PREFIX=(PREFIX=output/perl-wasi-prefix)
+fi
+make test-unit-wasm ${MAKE_PREFIX[@]+"${MAKE_PREFIX[@]}"}
+if [ -f output/exiftool.min.pl ]; then
+    make test-integration ${MAKE_PREFIX[@]+"${MAKE_PREFIX[@]}"}
+else
+    make size-report
 fi
 
 echo "Done"
