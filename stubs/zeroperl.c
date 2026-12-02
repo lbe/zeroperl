@@ -63,6 +63,9 @@
 //! Forward declaration for XS init function
 static void xs_init(pTHX);
 
+//! xs_init, then the time zone functions of tz_posix.c
+static void zp_xs_init(pTHX);
+
 //! Global Perl interpreter instance
 static PerlInterpreter *zero_perl = NULL;
 
@@ -572,7 +575,7 @@ static int zeroperl_init_callback(int argc, char **argv) {
   PL_exit_flags &= ~PERL_EXIT_DESTRUCT_END;
 
   if (ctx->data.init.argc > 0 && ctx->data.init.argv) {
-    if (perl_parse(zero_perl, xs_init, ctx->data.init.argc, ctx->data.init.argv,
+    if (perl_parse(zero_perl, zp_xs_init, ctx->data.init.argc, ctx->data.init.argv,
                    environ) != 0) {
       zeroperl_capture_error();
       ctx->result = 1;
@@ -580,7 +583,7 @@ static int zeroperl_init_callback(int argc, char **argv) {
     }
   } else {
     char *minimal_argv[] = {"", "-e", "0", NULL};
-    if (perl_parse(zero_perl, xs_init, 3, minimal_argv, environ) != 0) {
+    if (perl_parse(zero_perl, zp_xs_init, 3, minimal_argv, environ) != 0) {
       zeroperl_capture_error();
       ctx->result = 1;
       return 1;
@@ -799,7 +802,7 @@ static int zeroperl_reset_callback(int argc, char **argv) {
   PL_opfreehook = NULL;
 
   if (ctx->data.init.argc > 0 && ctx->data.init.argv) {
-    if (perl_parse(zero_perl, xs_init, ctx->data.init.argc, ctx->data.init.argv,
+    if (perl_parse(zero_perl, zp_xs_init, ctx->data.init.argc, ctx->data.init.argv,
                    environ) != 0) {
       zeroperl_capture_error();
       ctx->result = 1;
@@ -807,7 +810,7 @@ static int zeroperl_reset_callback(int argc, char **argv) {
     }
   } else {
     char *minimal_argv[] = {"", "-e", "0", NULL};
-    if (perl_parse(zero_perl, xs_init, 3, minimal_argv, environ) != 0) {
+    if (perl_parse(zero_perl, zp_xs_init, 3, minimal_argv, environ) != 0) {
       zeroperl_capture_error();
       ctx->result = 1;
       return 1;
@@ -2183,3 +2186,10 @@ static void xs_init(pTHX) {
   newXS("Time::HiRes::bootstrap", boot_Time__HiRes, file);
 }
 #endif
+
+EXTERN_C void zp_tz_xs_init(pTHX);
+
+static void zp_xs_init(pTHX) {
+  xs_init(aTHX);
+  zp_tz_xs_init(aTHX);
+}

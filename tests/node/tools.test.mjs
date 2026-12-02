@@ -194,6 +194,7 @@ function report(overrides = {}) {
     sizes,
     v4Raw: "Date/Time Original              : 2024-01-15 12:00:00",
     tzOffset: "+0000",
+    linuxTzOffset: "-0500",
     prefix: null,
     ...overrides,
   });
@@ -224,7 +225,8 @@ test("buildReport: no size section without size data", () => {
 test("buildReport: corrections quote the observed output", () => {
   const md = report();
   assert.match(md, /prints the tag name as well as the value \(`Date\/Time Original\s+: 2024-01-15 12:00:00`\)/);
-  assert.match(md, /`%z` gives `\+0000`/);
+  assert.match(md, /`%z` gives `\+0000` in default UTC mode/);
+  assert.match(md, /gives `-0500` with `ZEROPERL_TZ_RULES=linux`/);
   assert.match(md, /## Other findings/);
 });
 

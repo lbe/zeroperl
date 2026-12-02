@@ -44,6 +44,3 @@ int wait(int *status) { return -1; }
 
 // Temp file
 FILE *tmpfile(void) { errno = ENOTSUP; return NULL; }
-
-// Timezone functions
-int tzset() { return 0; } // Adjusted to return int as expected

@@ -113,6 +113,18 @@ wasic $CFLAGS zeroperl.c -o zeroperl.o
 wasic $CFLAGS "$REPO_DIR/stubs/stubs.c" -o stubs.o
 wasic $CFLAGS "$REPO_DIR/stubs/sfs_runtime.c" -o sfs_runtime.o
 wasic $CFLAGS "$REPO_DIR/stubs/sfs_compression.c" -o sfs_compression.o
+wasic $CFLAGS "$REPO_DIR/stubs/tz_posix.c" -o tz_posix.o
+
+# Local time zone support (stubs/tz): localtime, localtime_r, mktime, tzset
+# and strftime that reproduce a host C library, chosen by ZEROPERL_TZ_RULES
+# in the guest. strftime is linked as __wrap_strftime.
+TZ_OBJS=""
+for f in tz tz_linux tz_darwin tz_freebsd tz_windows; do
+    wasic -c -O3 -flto -D_GNU_SOURCE \
+        -I"$REPO_DIR/stubs/tz" -I"$REPO_DIR/stubs/tz/darwin/compat" \
+        "$REPO_DIR/stubs/tz/$f.c" -o "$f.o"
+    TZ_OBJS="$TZ_OBJS $f.o"
+done
 
 # zeroperl_data.c contains the embedded SFS blob; compile at -O0 so the
 # linker does not strip the data section.
@@ -152,10 +164,12 @@ wasic \
     -lwasi-emulated-mman \
     -Wl,--strip-all \
     zeroperl.o stubs.o sfs_runtime.o sfs_compression.o zeroperl_data.o \
+    tz_posix.o $TZ_OBJS \
     -Wl,--whole-archive "$REPO_DIR/stubs/libasyncjmp.a" -Wl,--no-whole-archive \
     -Wl,--whole-archive libperl.a -Wl,--no-whole-archive \
     -Wl,--wrap=fopen -Wl,--wrap=open -Wl,--wrap=close -Wl,--wrap=read \
     -Wl,--wrap=lseek -Wl,--wrap=stat -Wl,--wrap=fstat \
+    -Wl,--wrap=strftime \
     $AUTO_LIBS \
     $(cat ext.libs) \
     -lz -lbz2 -llz4 \

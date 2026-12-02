@@ -57,6 +57,7 @@ async function main() {
     const { result, stdout, stderr } = await runPerl(ctx, {
       files: { [guest]: new Uint8Array(source) },
       script: guest,
+      env: name === "linux-tzif.pl" ? { ZEROPERL_TZ_RULES: "linux" } : {},
     });
     const tap = parseTap(stdout);
     const ok = tap.passed && result.success && result.exitCode === 0;

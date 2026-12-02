@@ -203,3 +203,8 @@ providing the extracted prefix tree. It assumes the build was produced with
 
 > **Note:** The first argument passed to Perl **must** be `zeroperl`.
 > Depending on your runtime, you may need to map `/dev/null` as a preopen.
+
+The guest uses UTC by default. Set `ZEROPERL_TZ_RULES` in the guest environment
+to `linux`, `darwin`, `freebsd`, or `windows` to enable the corresponding
+host time zone rules. See [zeroperl limitations](LIMITATIONS.md) for host
+requirements, known differences, and their release history.
