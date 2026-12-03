@@ -22,6 +22,8 @@ Sources include the [v0.1.0 build configuration and stubs](https://github.com/lb
 
 The guest can select Linux, macOS, FreeBSD, or Windows rules. Unix modes depend on the host exposing zone files to the guest. Windows system-zone behavior depends on the host passing `ZEROPERL_TZ_WINDOWS`. The current local verification used Perl 5.16.3 and 5.42.2. The Windows reference for the latter was Strawberry Perl 5.42.3.
 
+The Windows rules were also compared natively, outside WebAssembly, with the C runtimes that Strawberry Perl 5.16.3 (msvcrt) and 5.42.3 (UCRT) link. The comparison covered every `TZ` value in the probe corpus under the system zones Central, AUS Eastern, Pacific SA and China, with the hour-by-hour scan for Central and AUS Eastern. It included `strftime` `%z` and `%Z` for every `tm_isdst` value tried, among them negative values and the struct a failed `mktime` leaves. `localtime` was compared as Strawberry Perl's `time64.c` applies it: Perl hands the C runtime only times from 0 to 2147483647 and converts any other time in a year from 2010 to 2037. All reports were identical. See [the Windows comparison](tests/tz/probe/compare-windows.sh) and [its native reports](tests/tz/probe/windows/).
+
 | Description | First affected | First recorded | Corrected in |
 | --- | --- | --- | --- |
 | **Zone-file lookup in the Node test host.** The guest filesystem used for conformance testing did not resolve `America/../America/New_York`. It also treated `est5edt` and `EST5EDT` as distinct, while the macOS reference filesystem found the uppercase zone file. The Unix comparisons differ on those rows. | v0.3.0 | v0.3.0 conformance testing | Open |
@@ -29,7 +31,7 @@ The guest can select Linux, macOS, FreeBSD, or Windows rules. Unix modes depend 
 | **Modified zone conversions in `strftime`.** Plain `%z` and `%Z` use the selected host rules. Forms with flags, widths, or `E` or `O` modifiers fall through to wasi-libc. | v0.3.0 | v0.3.0 development | Open |
 | **Linux leap seconds in `gmtime`.** Native glibc applies leap seconds in `right/` zones. zeroperl leaves `gmtime` on wasi-libc, which does not apply those corrections. | v0.3.0 development build verified. Earlier releases unverified. | v0.3.0 conformance testing | Open |
 | **Windows 5.42 `strftime` with explicit `isdst=0`.** The guest can call `mktime` where native Perl skips it. That can change when a later `TZ` update takes effect in the same process. | v0.3.0 | v0.3.0 development | Open |
-| **Unverified formatting coverage.** Windows UCRT output for negative `tm_isdst` or failed `mktime` has not been measured. Non-English Windows zone names may use a Windows code page in native `%Z` output. Intermediate Perl versions use the 5.16.3 formatting path and were outside the local conformance run. | Unverified | v0.3.0 design and conformance testing | Unverified |
+| **Unverified formatting coverage.** Non-English Windows zone names may use a Windows code page in native `%Z` output. Intermediate Perl versions use the 5.16.3 formatting path and were outside the local conformance run. | Unverified | v0.3.0 design and conformance testing | Unverified |
 
 Evidence includes the [conformance runner](tools/tz-conformance.mjs), the [native reference tables](tests/tz/golden/), and the [time zone implementation](stubs/tz/tz.c).
 
