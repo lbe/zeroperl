@@ -35,11 +35,15 @@ jobs:
             shrink-mode: full
             embed-prefix: true
             build-exiftool: true
+            # Native Strawberry Perl reference for the windows mode.
+            tz-windows-golden: tests/tz/golden/windows-5.16.3.txt
           - name: exiftool-5.42.2
             perl-version: ${{ inputs.perl-version-latest || '5.42.2' }}
             shrink-mode: full
             embed-prefix: true
             build-exiftool: true
+            # Native Strawberry Perl reference for the windows mode.
+            tz-windows-golden: tests/tz/golden/windows-5.42.3.txt
           - name: perl-only-5.16.3
             perl-version: ${{ inputs.perl-version-legacy || '5.16.3' }}
             shrink-mode: off
@@ -155,6 +159,16 @@ jobs:
       - name: ExifTool integration test (${{ matrix.name }})
         if: ${{ matrix.build-exiftool == true && matrix.embed-prefix == true }}
         run: make test-integration OUTPUT=output/${{ matrix.name }}
+
+      # Compares the windows mode with native Windows Perl, measured on
+      # Windows (tests/tz/golden). The tables are for the default versions.
+      - name: Windows time zone conformance (${{ matrix.name }})
+        if: ${{ matrix.tz-windows-golden && (matrix.perl-version == '5.16.3' || matrix.perl-version == '5.42.2') }}
+        run: |
+          node tools/tz-conformance.mjs \
+            --wasm output/${{ matrix.name }}/zeroperl.wasm \
+            --exiftool output/${{ matrix.name }}/exiftool.min.pl \
+            --mode windows --golden ${{ matrix.tz-windows-golden }}
 
       - name: Upload WASM artifacts (${{ matrix.name }})
         uses: actions/upload-artifact@v7

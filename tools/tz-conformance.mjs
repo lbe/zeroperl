@@ -25,6 +25,10 @@
 // and the runner says so for each such line. The files w/a.txt and w/b.txt
 // get the times M, which native ExifTool reads on Windows. Windows has no
 // empty environment variables, so TZ='' runs with TZ unset, as natively.
+// Strawberry Perl 5.16.3 ships Time::Local 1.2300, where zeroperl 5.16.3 has
+// core Perl's 1.2000, as native Perl 5.16.3 on Unix does. The two differ
+// only for seconds between 59 and 60, which ExifTool never passes, so for
+// that version the runner also accepts 1.2000 in mk.pl's version lines.
 
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -229,6 +233,16 @@ async function main() {
           continue;
         }
       }
+    }
+    if (
+      windows &&
+      goldenVersion === "5.16.3" &&
+      /^TZ=\S+ Time::Local 1\.2300$/.test(w) &&
+      g === w.replace(/1\.2300$/, "1.2000")
+    ) {
+      console.log(`excused (5.16.3 Time::Local 1.2000): ${g}`);
+      excused++;
+      continue;
     }
     if (g.trimEnd() !== w.trimEnd()) {
       diffs++;
