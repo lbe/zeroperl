@@ -212,6 +212,10 @@ void zp_tz_xs_init(pTHX) {
   static const char file[] = __FILE__;
   /* Strawberry Perl 5.16.3 uses msvcrt, 5.42.3 uses UCRT. */
   zp_tz_msvcrt = PERL_VERSION < 42;
+  /* Native Perl 5.16.3 on Windows has read the time zone before a script can
+     set TZ. A TZ set later keeps the daylight bias read here. */
+  if (zp_tz_msvcrt && zp_tz_mode() == ZP_TZ_WINDOWS)
+    tzset();
   newXS("ZeroPerl::TZ::strftime", zp_xs_strftime, file);
   newXS("ZeroPerl::TZ::tzset", zp_xs_tzset, file);
   newXS("ZeroPerl::TZ::mktime", zp_xs_mktime, file);

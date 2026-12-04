@@ -1,14 +1,14 @@
 # zeroperl limitations
 
-Draft covering zeroperl v0.1.0, v0.2.0, and the planned v0.3.0 release. Entries for v0.3.0 describe the current implementation on `dev`. Version numbers prefixed with `v` refer to zeroperl releases. Perl versions appear without that prefix.
+This document covers zeroperl v0.1.0, v0.2.0, and v0.3.0. Version numbers prefixed with `v` refer to zeroperl releases. Perl versions appear without that prefix.
 
-**First affected** is the earliest verified release or development build with the behavior. **First recorded** is the release or development work in which it was first documented in the project records. **Corrected in** gives the release that shipped the correction or the planned release for a correction already on `dev`.
+**First affected** is the earliest verified release or development build with the behavior. **First recorded** is the release or development work in which it was first documented in the project records. **Corrected in** gives the release that shipped the correction.
 
 ## Released limitations
 
 | Description | First affected | First recorded | Corrected in |
 | --- | --- | --- | --- |
-| **Local time defaults to UTC.** Through v0.2.0, the guest uses UTC even when `TZ` is set, so ExifTool's `-api TimeZone` leaves the offset unchanged. v0.3.0 adds opt-in host-specific rules via `ZEROPERL_TZ_RULES` and keeps UTC as the default. | v0.1.0 | v0.2.0 validation | v0.3.0 (planned) |
+| **Local time defaults to UTC.** Through v0.2.0, the guest uses UTC even when `TZ` is set, so ExifTool's `-api TimeZone` leaves the offset unchanged. v0.3.0 adds opt-in host-specific rules via `ZEROPERL_TZ_RULES` and keeps UTC as the default. | v0.1.0 | v0.2.0 validation | v0.3.0 |
 | **Partial POSIX support.** The WASI build omits the POSIX XS extension. The shim added in v0.2.0 exposes `strftime` and `tzset`. Other functions and imports, including `POSIX::mktime`, are unavailable. | v0.1.0 | v0.1.0 build configuration | v0.2.0 for the two shim functions. Full POSIX support remains unavailable. |
 | **UTC-mode `strftime` differences.** On Perl 5.16.3 the shim computes the weekday from the date, so a conflicting explicit weekday can produce different `%a` and `%A` output. On Perl 5.42 a UTF-8 format in a non-UTF-8 locale can produce a formatted string where native POSIX returns an empty string. On Perl 5.18–5.22 with Time::Piece older than 1.30, the shim can use `yday` when month and day are both nonpositive, while native POSIX ignores it. ExifTool's six-field calls do not supply weekday or `yday`. | v0.2.0 | v0.2.0 shim | Open |
 | **`Data::Dumper` on Perl 5.16.3.** The XS dumper can die with `panic: snprintf buffer overflow` under WASI. The smoke and wasm tests skip this specific failure. | v0.2.0 verified. Earlier releases unverified. | v0.2.0 release notes | Open |
@@ -20,9 +20,9 @@ Sources include the [v0.1.0 build configuration and stubs](https://github.com/lb
 
 ## Time zone support in v0.3.0
 
-The guest can select Linux, macOS, FreeBSD, or Windows rules. Unix modes depend on the host exposing zone files to the guest. Windows system-zone behavior depends on the host passing `ZEROPERL_TZ_WINDOWS`. The current local verification used Perl 5.16.3 and 5.42.2. The Windows reference for the latter was Strawberry Perl 5.42.3.
+The guest can select Linux, macOS, FreeBSD, or Windows rules. Unix modes depend on the host exposing zone files to the guest. Windows system-zone behavior depends on the host passing `ZEROPERL_TZ_WINDOWS`. Verification used Perl 5.16.3 and 5.42.2. The Windows reference for the latter was Strawberry Perl 5.42.3.
 
-The Windows rules were also compared natively, outside WebAssembly, with the C runtimes that Strawberry Perl 5.16.3 (msvcrt) and 5.42.3 (UCRT) link. The comparison covered every `TZ` value in the probe corpus under the system zones Central, AUS Eastern, Pacific SA and China, with the hour-by-hour scan for Central and AUS Eastern. It included `strftime` `%z` and `%Z` for every `tm_isdst` value tried, among them negative values and the struct a failed `mktime` leaves. `localtime` was compared as Strawberry Perl's `time64.c` applies it: Perl hands the C runtime only times from 0 to 2147483647 and converts any other time in a year from 2010 to 2037. All reports were identical. See [the Windows comparison](tests/tz/probe/compare-windows.sh) and [its native reports](tests/tz/probe/windows/).
+The Windows rules were also compared natively, outside WebAssembly, with the C runtimes that Strawberry Perl 5.16.3 (msvcrt) and 5.42.3 (UCRT) link. The comparison covered every `TZ` value in the probe corpus under the system zones Central, AUS Eastern, Pacific SA and China, with the hour-by-hour scan for Central and AUS Eastern. It included `strftime` `%z` and `%Z` for every `tm_isdst` value tried, among them negative values and the struct a failed `mktime` leaves. `localtime` was compared as Strawberry Perl's `time64.c` applies it: Perl hands the C runtime only times from 0 to 2147483647 and converts any other time in a year from 2010 to 2037. All reports were identical. See [the Windows comparison](tests/tz/probe/compare-windows.sh) and [its native reports](tests/tz/probe/windows/), which leave out the hour-by-hour scan.
 
 | Description | First affected | First recorded | Corrected in |
 | --- | --- | --- | --- |
