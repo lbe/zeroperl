@@ -1,0 +1,85 @@
+name: Windows time zone order
+
+# Measures, with native Strawberry Perl, whether the system zone that
+# Windows was set to changes the result of a TZ set later in the process.
+# Runs only when this file changes.
+on:
+  push:
+    branches: [dev]
+    paths: [.github/workflows/tz-windows-order.yml]
+
+jobs:
+  measure:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Install Strawberry Perl and ExifTool
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $urls = @{
+            '516' = 'https://strawberryperl.com/download/5.16.3.1/strawberry-perl-5.16.3.1-64bit-portable.zip'
+            '542' = 'https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases/download/SP_54231_64bit/strawberry-perl-5.42.3.1-64bit-portable.zip'
+            'et'  = 'https://github.com/exiftool/exiftool/archive/refs/tags/13.55.zip'
+          }
+          foreach ($k in $urls.Keys) {
+            curl.exe -sSLf --retry 3 -o "C:\$k.zip" $urls[$k]
+            if ($LASTEXITCODE) { throw "download of $k failed" }
+            7z x -y "-oC:\tz\$k" "C:\$k.zip" | Out-Null
+            if ($LASTEXITCODE) { throw "unpacking $k failed" }
+          }
+
+      - name: Measure
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = $env:PATH
+          New-Item -ItemType Directory C:\run | Out-Null
+          Set-Location C:\run
+          @'
+          my $how = shift;
+          my @x;
+          @x = localtime 0 if $how eq 'local';
+          if ( $how eq 'early' ) { $ENV{TZ} = 'EST5EDT' }
+          require POSIX;
+          $ENV{TZ} = 'EST5EDT' unless $how eq 'env';
+          POSIX::tzset();
+          print join( ' | ', map { my @l = localtime $_; scalar( localtime $_ ) . POSIX::strftime( ' %z %Z', @l ) . " dst$l[8]" } 1705320000, 1721044800 ), "\n";
+          '@ | Set-Content -Encoding ascii case.pl
+          foreach ($f in @(@('a.txt', 1705320000), @('b.txt', 1721044800))) {
+            Set-Content $f[0] 'x'
+            (Get-Item $f[0]).LastWriteTimeUtc = [DateTimeOffset]::FromUnixTimeSeconds($f[1]).UtcDateTime
+          }
+          $env:PATH = "C:\tz\542\c\bin;$base"
+          gcc -std=gnu99 -O2 -o tzprobe.exe "$env:GITHUB_WORKSPACE\tests\tz\probe\tzprobe.c"
+          if ($LASTEXITCODE) { throw 'gcc failed' }
+          Remove-Item Env:TZ -ErrorAction SilentlyContinue
+          foreach ($zone in 'China Standard Time', 'UTC', 'Lord Howe Standard Time', 'Central Standard Time') {
+            tzutil /s $zone
+            if ($LASTEXITCODE) { throw "tzutil failed for $zone" }
+            $env:PATH = "C:\tz\542\c\bin;$base"
+            $sys = (.\tzprobe.exe -q UTC | Select-Object -First 2)[1]
+            "R|zone|$zone|$($sys -replace '^== system zone ', '')"
+            foreach ($v in '516', '542') {
+              $env:PATH = "C:\tz\$v\perl\site\bin;C:\tz\$v\perl\bin;C:\tz\$v\c\bin;$base"
+              $perl = "C:\tz\$v\perl\bin\perl.exe"
+              foreach ($how in 'set', 'early', 'local') {
+                "R|$v|$zone|$how|$(& $perl case.pl $how)"
+              }
+              $env:TZ = 'EST5EDT'
+              "R|$v|$zone|env|$(& $perl case.pl env)"
+              Remove-Item Env:TZ
+              $et = 'C:\tz\et\exiftool-13.55'
+              foreach ($opt in 'none', 'EST5EDT', 'CET-1CEST') {
+                $api = if ($opt -eq 'none') { @() } else { @('-api', "TimeZone=$opt") }
+                foreach ($d in 'plain', 'format') {
+                  $fmt = if ($d -eq 'plain') { @() } else { @('-d', '%Y-%m-%d %H:%M:%S %z %Z') }
+                  $out = & $perl "-I$et\lib" "$et\exiftool" @api '-s3' '-FileModifyDate' @fmt a.txt b.txt 2>&1
+                  "R|$v|$zone|exiftool $opt $d|$(($out | Where-Object { $_ -notmatch '^=+ |files read' }) -join ' | ')"
+                }
+              }
+            }
+          }
