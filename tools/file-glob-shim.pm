@@ -30,7 +30,7 @@ our %EXPORT_TAGS = (
 $EXPORT_TAGS{bsd_glob} = [@{$EXPORT_TAGS{glob}}];
 
 our @EXPORT_OK = (@{$EXPORT_TAGS{glob}}, "csh_glob");
-# Note: $VERSION intentionally omitted so XSLoader::load() skips the
+# $VERSION is not set, so that XSLoader::load() skips the
 # version check. The compiled File::Glob XS version varies by Perl
 # branch (1.17 for 5.16, 1.28 for 5.26, 1.42 for 5.42, etc.).
 

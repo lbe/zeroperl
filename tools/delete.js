@@ -14,7 +14,7 @@
 const fs = require("fs");
 const path = require("path");
 
-// Get the log file, base directory, and Perl version from command-line arguments
+// Get the list file, base directory, and Perl version from command-line arguments
 const args = process.argv.slice(2);
 if (args.length < 3) {
   console.error(
@@ -27,7 +27,7 @@ const logFilePath = path.resolve(args[0]);
 const baseDir = path.resolve(args[1]);
 const perlVersion = args[2];
 
-// Read the log file synchronously
+// Read the list file synchronously
 let content;
 try {
   content = fs.readFileSync(logFilePath, "utf8");

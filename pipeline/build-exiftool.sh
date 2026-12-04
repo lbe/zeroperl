@@ -3,8 +3,8 @@ set -e
 
 # Build ExifTool natively and install it into the native prefix.
 # Also generates a "warmup" module list (the set of .pm files ExifTool
-# loads at startup) which is used by the SFS builder to ensure those
-# files are present in the embedded prefix.
+# loads at startup), which the shrink tracer uses so that those files stay
+# in the prefix.
 # Finally strips signal handlers and runs perltidy to produce a
 # minified exiftool.min.pl for size-sensitive builds.
 

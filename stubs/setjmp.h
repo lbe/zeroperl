@@ -3,9 +3,6 @@
 
 #include <stdbool.h>
 
-
-// Keep context between try/catch callbacks so two adjacent function-pointer
-// parameters are not easily swapped at call sites.
 #ifndef WASM_SETJMP_STACK_BUFFER_SIZE
 #define WASM_SETJMP_STACK_BUFFER_SIZE 32768
 #endif
@@ -49,7 +46,7 @@ __attribute__((noinline)) void _asyncjmp_longjmp(asyncjmp_jmp_buf *env, int payl
 #define asyncjmp_longjmp(env, payload) (_asyncjmp_longjmp(&(env), (payload)), __builtin_unreachable())
 
 // Returns the Asyncify buffer of next rewinding if unwound for setjmp capturing or longjmp.
-// Used by the top level Asyncify handling in wasm/runtime.c
+// Used by the top level Asyncify handling in stubs/runtime.c
 void *asyncjmp_handle_jmp_unwind(void);
 
 //
@@ -76,6 +73,8 @@ struct asyncjmp_try_catch
 // Lightweight try-catch API without unwinding to root frame.
 //
 
+// The context parameter is between the two callbacks so that they are not
+// easily swapped at call sites.
 void asyncjmp_try_catch_init(struct asyncjmp_try_catch *try_catch,
                              asyncjmp_try_catch_func_t try_f,
                              void *context,

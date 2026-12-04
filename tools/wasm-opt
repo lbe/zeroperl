@@ -1,6 +1,7 @@
 #!/bin/sh
-# A fake wasm-opt, which does nothing at all
-# See also: tool/wasm-clangw
+# A fake wasm-opt that copies its input to its output.
+# Stands in for the real wasm-opt while Perl and zeroperl are linked; see
+# the Dockerfile and pipeline/build-wasm.sh.
 
 set -e
 input=

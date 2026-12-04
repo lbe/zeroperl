@@ -101,7 +101,9 @@ void sfs_runtime_init(SfsRuntime *runtime, const char *prefix) {
 void sfs_runtime_dispose(SfsRuntime *runtime) {
   for (int i = 0; i < SFS_MAX_OPEN_FILES; i++) {
     if (runtime->table[i].used && runtime->table[i].fp) {
-      fclose(runtime->table[i].fp);
+      FILE *fp = runtime->table[i].fp;
+      runtime->table[i].fp = NULL;
+      fclose(fp);
     }
     free(runtime->table[i].owned_data);
     runtime->table[i] = (SfsOpenFile){
@@ -219,8 +221,10 @@ SFS_Result sfs_runtime_close(SfsRuntime *runtime, int fd) {
     return SFS_ERR;
   }
 
-  fclose(entry->fp);
+  /* Clear fp first: fclose is wrapped, and the wrapper looks it up. */
+  FILE *fp = entry->fp;
   entry->fp = NULL;
+  fclose(fp);
   free(entry->owned_data);
   entry->owned_data = NULL;
   sfs_cache_release(entry->lru);

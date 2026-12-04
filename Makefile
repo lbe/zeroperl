@@ -1,12 +1,5 @@
 # zeroperl test entry points.
 #
-#   make test-unit-native   unit tests for the build tools (Perl, prove)
-#   make test-unit-node     unit tests for the Node test tools (node --test)
-#   make test-unit-wasm     Perl tests that run inside zeroperl.wasm (Node)
-#   make test-integration   ExifTool date-handling integration test (Node)
-#   make size-report        size of each part of the Perl prefix (Node)
-#   make test               all four test targets
-#
 # test-unit-native compares the POSIX shim with the real POSIX of $(PERL)
 # and checks the stripped Unicode tables with that same Perl. In the build
 # image, use the native Perl built for the target version (the Dockerfile
@@ -17,6 +10,8 @@
 # The wasm and integration targets read build output from ./output by
 # default (see README "Build"). For a build made with
 # ZEROPERL_EMBED_PREFIX=false, set PREFIX=output/perl-wasi-prefix.
+
+.DEFAULT_GOAL := help
 
 PERL     ?= perl
 PROVE    ?= prove
@@ -32,7 +27,18 @@ SIZE_JSON ?= $(GEN)/prefix-size-report.json
 
 PREFIX_ARG = $(if $(PREFIX),--prefix $(PREFIX))
 
-.PHONY: test test-unit-native test-unit-node test-unit-wasm test-integration size-report
+.PHONY: help test test-unit-native test-unit-node test-unit-wasm test-integration size-report
+
+help:
+	@printf '%s\n' \
+	  'Available targets' \
+	  '  make help             Show this menu' \
+	  '  make test             Run all four test suites' \
+	  '  make test-unit-native Run the build tool unit tests with Perl' \
+	  '  make test-unit-node   Run the Node tool unit tests' \
+	  '  make test-unit-wasm   Run the Perl unit tests inside zeroperl.wasm' \
+	  '  make test-integration Run the ExifTool integration tests' \
+	  '  make size-report      Report the size of the Perl prefix'
 
 test: test-unit-native test-unit-node test-unit-wasm test-integration
 

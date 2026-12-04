@@ -3,10 +3,11 @@ set -e
 
 # Compile zeroperl stubs and link the final WASM binary.
 #
-# Pipeline position: runs after build-wasi-perl.sh.
-# Builds the asyncify jump library, compiles zeroperl.c / stubs.c /
-# sfs_runtime.c, generates xs_init.inc if missing, and links everything
-# into zeroperl.wasm with wasm-opt post-processing (asyncify, strip, etc.).
+# Pipeline position: runs after build-wasi-perl.sh and prepare-prefix.sh.
+# Builds the asyncify jump library, compiles zeroperl.c, the stubs, the SFS
+# runtime and the time zone support, generates xs_init.inc if missing, links
+# everything into zeroperl_reactor.wasm, and runs wasm-opt on that (asyncify,
+# strip, etc.) to make zeroperl.wasm.
 
 PERL_VERSION="${PERL_VERSION:-5.42.2}"
 PERL_MAJOR=$(echo "$PERL_VERSION" | cut -d. -f1)
@@ -17,7 +18,7 @@ if [ "$PERL_MAJOR" -lt 5 ] || { [ "$PERL_MAJOR" -eq 5 ] && [ "$PERL_MINOR" -lt 1
     exit 1
 fi
 
-# -DNO_MATHOMS exists in 5.20+
+# Pass -DNO_MATHOMS for 5.20+ only.
 if [ "$PERL_MAJOR" -gt 5 ] || { [ "$PERL_MAJOR" -eq 5 ] && [ "$PERL_MINOR" -ge 20 ]; }; then
     NO_MATHOMS="-DNO_MATHOMS"
 else
@@ -49,9 +50,9 @@ fi
 
 export PATH="$REPO_DIR/wasi-bin:$PATH"
 
-# wasm-opt is invoked automatically by wasic during linking.  We swap in a
-# no-op stub so that LTO/link happen quickly; the real wasm-opt pass runs
-# later after asyncify instrumentation.
+# clang runs wasm-opt automatically when it links.  We swap in a no-op stub
+# so that LTO/link happen quickly; the real wasm-opt pass, which adds the
+# asyncify instrumentation, runs after the link.
 mv /opt/binaryen/bin/wasm-opt /opt/binaryen/bin/wasm-opt-real
 cp "$REPO_DIR/tools/wasm-opt" /opt/binaryen/bin/wasm-opt
 chmod +x /opt/binaryen/bin/wasm-opt
@@ -75,8 +76,8 @@ cd "$WASM_DIR"
 cp "$REPO_DIR/stubs/zeroperl.c" .
 
 # xs_init.inc lists the static XS extensions to bootstrap.  For non-full
-# shrink builds it is generated on-the-fly from the .a files in lib/auto.
-# emit-wasm-xs-bundle.pl is the single source of truth for xs_init.inc generation.
+# shrink builds it is generated here from the .a files in lib/auto.
+# Only emit-wasm-xs-bundle.pl generates xs_init.inc.
 if [ ! -f "$REPO_DIR/gen/xs_init.inc" ]; then
     ALL_EXTS_FILE=$(mktemp)
     find lib/auto -name '*.a' -not -name 'DynaLoader.a' | \
@@ -113,6 +114,18 @@ wasic $CFLAGS zeroperl.c -o zeroperl.o
 wasic $CFLAGS "$REPO_DIR/stubs/stubs.c" -o stubs.o
 wasic $CFLAGS "$REPO_DIR/stubs/sfs_runtime.c" -o sfs_runtime.o
 wasic $CFLAGS "$REPO_DIR/stubs/sfs_compression.c" -o sfs_compression.o
+wasic $CFLAGS "$REPO_DIR/stubs/tz_posix.c" -o tz_posix.o
+
+# Local time zone support (stubs/tz): localtime, localtime_r, mktime, tzset
+# and strftime that reproduce a host C library, chosen by ZEROPERL_TZ_RULES
+# in the guest. strftime is linked as __wrap_strftime.
+TZ_OBJS=""
+for f in tz tz_linux tz_darwin tz_freebsd tz_windows; do
+    wasic -c -O3 -flto -D_GNU_SOURCE \
+        -I"$REPO_DIR/stubs/tz" -I"$REPO_DIR/stubs/tz/darwin/compat" \
+        "$REPO_DIR/stubs/tz/$f.c" -o "$f.o"
+    TZ_OBJS="$TZ_OBJS $f.o"
+done
 
 # zeroperl_data.c contains the embedded SFS blob; compile at -O0 so the
 # linker does not strip the data section.
@@ -129,6 +142,9 @@ if [ "$ZEROPERL_SHRINK" = "full" ] && [ -f "$REPO_DIR/gen/wasm-auto-libs.txt" ];
 fi
 AUTO_LIBS="${GENERATED_AUTO_LIBS:-$DEFAULT_AUTO_LIBS}"
 
+# ---------------------------------------------------------------------------
+# Link the reactor WASM.
+# ---------------------------------------------------------------------------
 wasic \
     -o zeroperl_reactor.wasm \
     -flto -g \
@@ -152,10 +168,13 @@ wasic \
     -lwasi-emulated-mman \
     -Wl,--strip-all \
     zeroperl.o stubs.o sfs_runtime.o sfs_compression.o zeroperl_data.o \
+    tz_posix.o $TZ_OBJS \
     -Wl,--whole-archive "$REPO_DIR/stubs/libasyncjmp.a" -Wl,--no-whole-archive \
     -Wl,--whole-archive libperl.a -Wl,--no-whole-archive \
     -Wl,--wrap=fopen -Wl,--wrap=open -Wl,--wrap=close -Wl,--wrap=read \
     -Wl,--wrap=lseek -Wl,--wrap=stat -Wl,--wrap=fstat \
+    -Wl,--wrap=access -Wl,--wrap=fileno -Wl,--wrap=fclose \
+    -Wl,--wrap=strftime \
     $AUTO_LIBS \
     $(cat ext.libs) \
     -lz -lbz2 -llz4 \
@@ -164,7 +183,7 @@ wasic \
     -ferror-limit=0
 
 # ---------------------------------------------------------------------------
-# Link the final reactor WASM, then run wasm-opt (asyncify + strip).
+# Run wasm-opt (asyncify + strip) to make the final zeroperl.wasm.
 # ---------------------------------------------------------------------------
 
 # Restore real wasm-opt for asyncify pass

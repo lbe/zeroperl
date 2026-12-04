@@ -2,7 +2,7 @@
 use strict;
 use warnings;
 
-# Fix for Perl ≤5.18: mg_vtable.pl is missing vtable entries for vstring,
+# Fix for Perl 5.18 and earlier: mg_vtable.pl is missing vtable entries for vstring,
 # amagic, and amagicelem magic types.  These exist in the C source but
 # the regen script does not emit them, causing undefined symbol errors
 # when linking XS modules that reference PL_vtbl_vstring / PL_vtbl_amagic.

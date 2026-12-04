@@ -4,7 +4,7 @@
 # The shim is compared with the real POSIX::strftime of the Perl running
 # this test, so run it with a Perl that has POSIX built in (the native
 # build Perl in the build image, or any host Perl). TZ is forced to UTC
-# because wasi-libc ignores TZ, so zeroperl always formats in UTC.
+# because zeroperl uses UTC unless ZEROPERL_TZ_RULES is set.
 use strict;
 use warnings;
 
