@@ -4,8 +4,9 @@
 #   docker build -t zeroperl .
 #   docker run --rm -v $(pwd)/output:/output zeroperl cp -r /artifacts/. /output/
 #
-# Quick iteration on zeroperl.c/stubs (uses cached wasi-perl stage):
-#   docker build --target final -t zeroperl .
+# Iterating on zeroperl.c/stubs, without the tests in the final stage (the
+# native Perl is cached; a change in stubs/ rebuilds the WASI Perl):
+#   docker build --target wasm -t zeroperl .
 
 FROM debian:trixie-slim AS base
 

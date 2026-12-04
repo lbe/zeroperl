@@ -9,11 +9,14 @@
 // tests/wasm/lib (ZTest.pm) on PERL5LIB and must print TAP: "ok N - ...",
 // "not ok N - ..." and a final "1..N" plan. A script fails if it exits
 // non-zero, reports "not ok", or its plan does not match its results.
+//
+// It also tests the exported functions that the scripts cannot reach.
 
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadContext, runPerl } from "./zeroperl-harness.mjs";
+import { ZeroPerl } from "@6over3/zeroperl-ts";
+import { decodeChunk, loadContext, MemoryFileSystem, runPerl } from "./zeroperl-harness.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const testDir = path.join(repoRoot, "tests", "wasm", "t");
@@ -44,13 +47,66 @@ function parseArgs(argv) {
   return opts;
 }
 
+/** Tests zeroperl_eval's context argument and zeroperl_run_file on embedded files. */
+async function testExports(ctx) {
+  let stdout = "";
+  const perl = await ZeroPerl.create({
+    fetch: async () => new Response(ctx.wasm, { headers: { "content-type": "application/wasm" } }),
+    fileSystem: new MemoryFileSystem({ "/": "" }),
+    env: ctx.prefixDir ? { PERL5LIB: "/none" } : {},
+    stdout: (chunk) => {
+      stdout += decodeChunk(chunk);
+    },
+  });
+  const errors = [];
+  const evalPerl = async (code, context) => {
+    stdout = "";
+    const ptr = perl.writeCString(code);
+    const exitCode = await perl.exports.zeroperl_eval(ptr, context, 0, 0);
+    perl.exports.free(ptr);
+    perl.flush();
+    return { exitCode, stdout };
+  };
+  const check = (name, actual, expected) => {
+    if (actual !== expected) errors.push(`${name}: expected ${expected}, got ${actual}`);
+  };
+  try {
+    for (const [context, name] of ["void", "scalar", "list"].entries()) {
+      const r = await evalPerl("print defined wantarray ? (wantarray ? 'list' : 'scalar') : 'void'; (1, 2, 3)", context);
+      check(`eval in ${name} context`, r.stdout, name);
+      check(`exit code in ${name} context`, r.exitCode, 0);
+      check(`die in ${name} context`, (await evalPerl("die 'x'", context)).exitCode, -1);
+    }
+    if (!ctx.prefixDir) {
+      const dir = `/zeroperl/lib/${(await evalPerl("printf '%vd', $^V", 1)).stdout}`;
+      // More runs than the 16 embedded files that can be open at once.
+      for (let i = 1; i <= 20; i++) {
+        const r = await perl.runFile(`${dir}/integer.pm`);
+        if (!r.success) {
+          errors.push(`run ${i} of embedded integer.pm: ${r.error}`);
+          break;
+        }
+      }
+      const missing = await perl.runFile(`${dir}/no-such-file.pl`);
+      check("run of a missing embedded file", missing.success, false);
+    }
+  } finally {
+    perl.dispose();
+  }
+  return errors;
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const ctx = await loadContext({ wasmPath: opts.wasm, prefixDir: opts.prefix, libDirs: [libDir] });
   const scripts = (await readdir(testDir)).filter((f) => f.endsWith(".pl")).sort();
   if (scripts.length === 0) throw new Error(`no test scripts in ${testDir}`);
 
-  let failures = 0;
+  const errors = await testExports(ctx);
+  console.log(`${errors.length ? "FAIL" : "PASS"} exported functions`);
+  for (const e of errors) console.log(`  ${e}`);
+
+  let failures = errors.length ? 1 : 0;
   for (const name of scripts) {
     const source = await readFile(path.join(testDir, name));
     const guest = `/work/${name}`;
@@ -78,7 +134,7 @@ async function main() {
       console.log(stderr.split("\n").map((l) => `  ! ${l}`).join("\n"));
     }
   }
-  console.log(failures ? `WASM_UNIT_FAILED (${failures} of ${scripts.length} scripts)` : "WASM_UNIT_OK");
+  console.log(failures ? `WASM_UNIT_FAILED (${failures} failed)` : "WASM_UNIT_OK");
   process.exitCode = failures ? 1 : 0;
 }
 

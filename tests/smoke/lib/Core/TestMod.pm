@@ -24,7 +24,7 @@ sub run {
         1;
     } or push @errors, "List::Util: $@";
 
-    # Cwd (XS, core since 5.4)
+    # Cwd (XS, core since 5.0)
     eval {
         require Cwd;
         my $cwd = Cwd::getcwd();
@@ -32,7 +32,7 @@ sub run {
         1;
     } or push @errors, "Cwd: $@";
 
-    # Fcntl (XS, core since 5.4)
+    # Fcntl (XS, core since 5.0)
     eval {
         require Fcntl;
         my $ok = defined &Fcntl::O_RDONLY;
@@ -61,7 +61,7 @@ sub run {
 
     # ── Tier 2: prefix-dependent ─────────────────────────────────────────────
 
-    # File::Spec — core since 5.5.
+    # File::Spec (core since 5.5)
     eval {
         require File::Spec;
         my $cat = File::Spec->catfile('a', 'b', 'c');
@@ -69,7 +69,7 @@ sub run {
         1;
     } or push @errors, "File::Spec: $@";
 
-    # Data::Dumper — uses constant.pm, which needs the Unicode tables
+    # Data::Dumper uses constant.pm, which needs the Unicode tables
     # (unicore, via utf8_heavy.pl) on Perl 5.30 and earlier.
     # Known defect: on Perl 5.16 under WASI the XS dumper dies with
     # "panic: snprintf buffer overflow". Only that failure, on 5.16, is
@@ -88,8 +88,8 @@ sub run {
         }
     };
 
-    # IO::File — core since 5.4, but new_tmpfile does not work in WASI (no tmpdir).
-    # Test file I/O via in-memory write/read on an explicit file path instead.
+    # IO::File (core since 5.4). new_tmpfile does not work in WASI (no tmpdir).
+    # Write and read a file at a fixed path instead.
     eval {
         require IO::File;
         my $fh = IO::File->new('/work/_smoke_tmp', 'w');
@@ -104,7 +104,7 @@ sub run {
         1;
     } or push @errors, "IO::File: $@";
 
-    # Encode — uses constant.pm, which needs the Unicode tables on Perl <= 5.30.
+    # Encode uses constant.pm, which needs the Unicode tables on Perl <= 5.30.
     eval {
         require Encode;
         my $enc = Encode::encode('UTF-8', 'hello');
@@ -113,7 +113,7 @@ sub run {
         1;
     } or push @errors, "Encode: $@";
 
-    # Storable — XS; Encode loads it on Perl 5.28 and later.
+    # Storable (XS). Encode loads it on Perl 5.28 and later.
     eval {
         require Storable;
         my $copy = Storable::dclone({ a => [1, 2] });
@@ -121,7 +121,7 @@ sub run {
         1;
     } or push @errors, "Storable: $@";
 
-    # File::Glob — XS, or tools/file-glob-shim.pm.
+    # File::Glob is XS, or tools/file-glob-shim.pm.
     eval {
         require File::Glob;
         my @files = File::Glob::bsd_glob('*');
@@ -129,7 +129,7 @@ sub run {
         1;
     } or push @errors, "File::Glob: $@";
 
-    # POSIX — the XS extension is not built for WASI; tools/posix-shim.pm
+    # POSIX: the XS extension is not built for WASI; tools/posix-shim.pm
     # provides strftime and tzset.
     eval {
         require POSIX;

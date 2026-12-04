@@ -46,12 +46,12 @@ sub main {
     };
 
     for my $module ( @{ $opt->{use_modules} } ) {
-        eval { require $module; $module->import(); 1 }
+        eval { require_module($module); $module->import(); 1 }
           or warn "trace use $module failed: $@";
     }
 
     for my $module ( @{ $opt->{require_modules} } ) {
-        eval { require $module; 1 } or warn "trace require $module failed: $@";
+        eval { require_module($module); 1 } or warn "trace require $module failed: $@";
     }
 
     for my $code ( @{ $opt->{eval_snippets} } ) {
@@ -251,6 +251,13 @@ sub getoptions {
         $opt->{perl_version} );
 
     return $opt;
+}
+
+# require with a module name in a variable needs the file name.
+sub require_module {
+    my ($module) = @_;
+    ( my $file = "$module.pm" ) =~ s{::}{/}g;
+    return require $file;
 }
 
 sub split_module_list {

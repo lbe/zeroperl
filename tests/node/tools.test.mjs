@@ -222,7 +222,7 @@ test("buildReport: no size section without size data", () => {
   assert.doesNotMatch(report({ sizes: null }), /## Size/);
 });
 
-test("buildReport: corrections quote the observed output", () => {
+test("buildReport: notes quote the observed output", () => {
   const md = report();
   assert.match(md, /prints the tag name as well as the value \(`Date\/Time Original\s+: 2024-01-15 12:00:00`\)/);
   assert.match(md, /`%z` gives `\+0000` in default UTC mode/);

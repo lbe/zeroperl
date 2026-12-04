@@ -7,8 +7,7 @@
 # Exits 0 and prints "check-prefix: OK" when the prefix passes; otherwise
 # prints one line per problem and exits 1.
 #
-# The Perl 5.16 to 5.18 build installs its library with a fallback copy
-# after "make -k install" fails, so build failures can leave modules out
+# The WASI Perl build ignores make failures, so they can leave modules out
 # without stopping the build. This check catches that.
 use strict;
 use warnings;

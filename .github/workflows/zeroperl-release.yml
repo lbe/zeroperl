@@ -117,22 +117,8 @@ jobs:
       - name: Shrink manifest determinism (${{ matrix.name }})
         if: ${{ matrix.shrink-mode != 'off' }}
         run: |
-          SFS_COMPRESS="true"
-          docker build \
-            --target wasi-perl \
-            --build-arg PERL_VERSION=${{ matrix.perl-version }} \
-            --build-arg EXIFTOOL_VERSION=${{ inputs.exiftool-version || '13.55' }} \
-            --build-arg BUILD_EXIFTOOL=${{ matrix.build-exiftool }} \
-            --build-arg TRIM=true \
-            --build-arg ZEROPERL_SHRINK=${{ matrix.shrink-mode }} \
-            --build-arg ZEROPERL_SFS_COMPRESS=${SFS_COMPRESS} \
-            --build-arg ZEROPERL_EMBED_PREFIX=${{ matrix.embed-prefix }} \
-            -t zeroperl:${{ matrix.name }}-wasi-determinism .
-
-          manifest_cmd='for f in /build/repo/gen/traced-files.txt /build/repo/gen/xs-static-ext.txt /build/repo/gen/hints-static-ext.fragment /build/repo/gen/wasm-auto-libs.txt /build/repo/gen/xs_init.inc; do if [ -f "$f" ]; then sha256sum "$f"; else echo "MISSING  $f"; fi; done'
-          docker run --rm zeroperl:${{ matrix.name }}-wasi sh -lc "$manifest_cmd" | sort > /tmp/manifest-${{ matrix.name }}-a.txt
-          docker run --rm zeroperl:${{ matrix.name }}-wasi-determinism sh -lc "$manifest_cmd" | sort > /tmp/manifest-${{ matrix.name }}-b.txt
-          diff -u /tmp/manifest-${{ matrix.name }}-a.txt /tmp/manifest-${{ matrix.name }}-b.txt
+          docker run --rm zeroperl:${{ matrix.name }}-wasi \
+            /build/repo/tools/check-wasm-shrink-determinism.sh
 
       - name: Extract artifacts (${{ matrix.name }})
         run: |

@@ -32,11 +32,12 @@ cd "$NATIVE_DIR"
 # Build the static extension list based on Perl version.
 # Some extensions don't exist or are pure-Perl (no XS) in older Perl.
 # The native build needs a working perl with enough extensions to run
-# perltidy and Module::ScanDeps — it doesn't need every extension.
+# ExifTool, the shrink tracer and the unit tests. It doesn't need
+# every extension.
 
 # POSIX is needed by version.pm's pure-Perl fallback (vpp.pm)
 # Minimum supported version is 5.16.3; all extensions below are available.
-# 5.22+ removed Unicode::Normalize XS (it's pure-Perl now)
+# Unicode::Normalize is linked statically only for 5.18 and earlier.
 #
 # NOTE: 're' is excluded for 5.38.x. It copies regcomp.c/regcomp_invlist.c
 # into its own build, duplicating symbols from libperl.a when statically linked.

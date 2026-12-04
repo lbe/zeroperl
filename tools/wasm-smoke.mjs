@@ -177,7 +177,7 @@ async function main() {
 
   const wasmBinary = await readFile(wasmPath);
   const fileSystem = new MemoryFileSystem();
-  // /work is required because core-smoke.pl writes to /work/_smoke_tmp via IO::File
+  // /work is required because core-smoke.pl writes /work/_smoke_tmp
   fileSystem.ensureDir("/work");
 
   // Always mount tests/smoke/lib so Core::TestMod is available for core-mod-smoke.pl

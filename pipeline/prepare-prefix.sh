@@ -90,7 +90,7 @@ perl "$REPO_DIR/tools/unicore-strip.pl" --perl-version "$PERL_VERSION" \
     "/zeroperl/lib/$PERL_VERSION"
 
 # POSIX is not built for WASI (noextensions in hints-wasi.sh). Install the
-# pure-Perl shim, which provides strftime and tzset through Time::Piece.
+# shim, which provides strftime and tzset.
 if [ ! -f "/zeroperl/lib/$PERL_VERSION/POSIX.pm" ] && \
    [ ! -f "/zeroperl/lib/$PERL_VERSION/wasm32-wasi/POSIX.pm" ]; then
     cp "$REPO_DIR/tools/posix-shim.pm" "/zeroperl/lib/$PERL_VERSION/POSIX.pm"
@@ -135,9 +135,9 @@ if [ "$TRIM" = "true" ]; then
     rm -f "$TIDY_LIST"
 fi
 
-# Fail the build if modules zeroperl needs at run time are missing. The
-# Perl 5.16-5.18 build ignores make failures, so this is the first check
-# that would notice a module left out of the prefix.
+# Fail the build if modules zeroperl needs at run time are missing. The WASI
+# Perl build ignores make failures, so this is the first check that would
+# notice a module left out of the prefix.
 perl "$REPO_DIR/tools/check-prefix.pl" --prefix /zeroperl --perl-version "$PERL_VERSION"
 
 mkdir -p "$REPO_DIR/gen"

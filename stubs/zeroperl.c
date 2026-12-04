@@ -1,6 +1,6 @@
 #define PERL_IN_MINIPERLMAIN_C
 
-#include "zeroperl.h" /* Must define SFS_BUILTIN_PREFIX, e.g. "builtin:" */
+#include "zeroperl.h" /* Must define SFS_BUILTIN_PREFIX, e.g. "/zeroperl" */
 #include "EXTERN.h"
 #include "XSUB.h"
 #include "asyncify.h"
@@ -93,6 +93,7 @@ extern char **environ;
 //! External declarations for the underlying ("real") syscalls (wrapped via
 //! linker)
 extern FILE *__real_fopen(const char *path, const char *mode);
+extern int __real_fclose(FILE *stream);
 extern int __real_fileno(FILE *stream);
 extern int __real_open(const char *path, int flags, ...);
 extern int __real_close(int fd);
@@ -136,6 +137,17 @@ __attribute__((noinline)) FILE *__wrap_fopen(const char *path,
   return realfp;
 }
 
+//! Wrapper for fclose: releases the SFS entry of an embedded file, else calls
+//! the real fclose
+__attribute__((noinline)) int __wrap_fclose(FILE *stream) {
+  sfs_runtime_ensure_initialized();
+  int sfsfd = sfs_runtime_fileno(&sfs_runtime, stream);
+  if (sfsfd >= 0) {
+    return sfs_runtime_close(&sfs_runtime, sfsfd) == SFS_OK ? 0 : EOF;
+  }
+  return __real_fclose(stream);
+}
+
 //! Wrapper for open: tries SFS first, then falls back to real open
 __attribute__((noinline)) int __wrap_open(const char *path, int flags, ...) {
   sfs_runtime_ensure_initialized();
@@ -175,13 +187,18 @@ __attribute__((noinline)) int __wrap_close(int fd) {
   return (int)rc;
 }
 
-//! Wrapper for access: tries SFS first, then falls back to real access
+//! Wrapper for access: tries SFS first, then falls back to real access.
+//! Embedded files are read-only and not executable.
 __attribute__((noinline)) int __wrap_access(const char *path, int amode) {
   sfs_runtime_ensure_initialized();
   if (sfs_runtime_has_prefix(&sfs_runtime, path)) {
     int rc = sfs_runtime_access(&sfs_runtime, sfs_entries, sfs_builtin_files_num,
                                 path);
     if (rc == 0) {
+      if (amode & (W_OK | X_OK)) {
+        errno = (amode & W_OK) ? EROFS : EACCES;
+        return -1;
+      }
       return 0;
     }
     /* SFS doesn't have this path; fall through to real filesystem. */
@@ -463,8 +480,8 @@ static int zeroperl_prepare_embedded_perl5lib(void) {
   combined[0] = '\0';
 
   // Native Perl precedence: existing PERL5LIB comes first, followed by the
-  // embedded arch/lib paths.  This ensures user-supplied directories are
-  // searched before the bundled libraries.
+  // embedded arch/lib paths.  Perl searches user-supplied directories
+  // before the embedded libraries.
   if (existing && existing[0] != '\0' &&
       zeroperl_append_env_segment(combined, sizeof(combined), &used, existing) !=
           0) {
@@ -642,7 +659,9 @@ static int zeroperl_eval_callback(int argc, char **argv) {
     break;
   }
 
-  SV *result = eval_pv(ctx->data.eval.code, FALSE);
+  SV *code = newSVpv(ctx->data.eval.code, 0);
+  eval_sv(code, gimme | G_DISCARD);
+  SvREFCNT_dec(code);
 
   if (SvTRUE(ERRSV)) {
     zeroperl_capture_error();
@@ -1142,7 +1161,8 @@ zeroperl_value *zeroperl_new_undef(void) {
 
 //! Convert a value to an integer
 //!
-//! Returns true on success, false if conversion failed.
+//! Returns false only if val or out is NULL. A value that is not a number
+//! converts as Perl converts it.
 ZEROPERL_API("zeroperl_to_int")
 bool zeroperl_to_int(zeroperl_value *val, int32_t *out) {
   if (!val || !val->sv || !out) {
@@ -1156,7 +1176,8 @@ bool zeroperl_to_int(zeroperl_value *val, int32_t *out) {
 
 //! Convert a value to a double
 //!
-//! Returns true on success, false if conversion failed.
+//! Returns false only if val or out is NULL. A value that is not a number
+//! converts as Perl converts it.
 ZEROPERL_API("zeroperl_to_double")
 bool zeroperl_to_double(zeroperl_value *val, double *out) {
   if (!val || !val->sv || !out) {

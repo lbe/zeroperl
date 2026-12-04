@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Integration test for the ExifTool date handling that go-exiftool-wasm
-// needs (tmp/zeroperl-changes.md): POSIX::strftime, `use constant` (the
-// Unicode tables), Time::Local, -d formatting, FileModifyDate writes, date
-// shifting, the TimeZone option, and Compress::Zlib through a PNG zTXt.
+// needs: POSIX::strftime, `use constant` (the Unicode tables), Time::Local,
+// -d formatting, FileModifyDate writes, date shifting, the TimeZone option,
+// and Compress::Zlib through a PNG zTXt.
 //
 // Usage:
 //   node tools/exiftool-integration.mjs --wasm <zeroperl.wasm>
@@ -10,8 +10,8 @@
 //        [--report <feedback.md>] [--size-json <prefix-size-report.json>]
 //
 // Prints one PASS/FAIL line per check, writes a Markdown report with the
-// results and the corrections the proposal needs, and exits non-zero when
-// any check fails.
+// results, and exits non-zero when any check fails. The report also has
+// notes for go-exiftool-wasm.
 
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -145,7 +145,7 @@ async function main() {
   const exiftoolVersion = ver.out;
   console.log(`Perl ${perlVersion}, ExifTool ${exiftoolVersion}`);
 
-  // --- "Verification in the guest" from zeroperl-changes.md --------------------
+  // --- basic checks in the guest -----------------------------------------------
   let r = await perlCode("require POSIX; print POSIX::strftime('%Y-%m-%d', 0, 0, 0, 15, 0, 124)");
   record("proposal", "V1", "require POSIX; POSIX::strftime('%Y-%m-%d', 0, 0, 0, 15, 0, 124)", "2024-01-15", r.out, r.err);
 
@@ -247,7 +247,7 @@ export function buildReport({ checks, perlVersion, exiftoolVersion, wasmPath, wa
   lines.push(`- Result: ${failed.length ? `**${failed.length} of ${checks.length} checks failed**` : `all ${checks.length} checks passed`}`, "");
 
   for (const [group, title] of [
-    ["proposal", "Verification checks from zeroperl-changes.md"],
+    ["proposal", "Basic checks"],
     ["integration", "Integration tests planned for go-exiftool-wasm"],
   ]) {
     lines.push(`## ${title}`, "", "| ID | Check | Expected | Actual | Result |", "| --- | --- | --- | --- | --- |");
@@ -268,19 +268,19 @@ export function buildReport({ checks, perlVersion, exiftoolVersion, wasmPath, wa
     lines.push("Raw is what the embedded SFS holds with `ZEROPERL_SFS_COMPRESS=false`; LZ4 is what it holds with `ZEROPERL_SFS_COMPRESS=true`. The zeroperl.wasm size above includes the embedded prefix.", "");
   }
 
-  lines.push("## Corrections to zeroperl-changes.md", "");
-  const corrections = [
-    "**Finding 3 (Time::Local).** Time::Local was never missing: `lib/5.16.3/Time/Local.pm` was in the bundled library. It failed to load because it uses `constant`, and `constant.pm` needed the Unicode tables (finding 2). Change 3 needs no build change.",
-    "**Finding 2 (Unicode tables), cause and reach.** The zeroperl build deleted `lib/<version>/unicore` (`tools/delete.txt`), and its step to restore `Heavy.pl` read a wrong path. Besides Time::Local, every module that uses `constant` failed to load: Encode, Data::Dumper, Compress::Zlib, IO::Uncompress::*, Time::Piece. zeroperl now keeps the tables for Perl 5.30 and earlier, minus test and source files, with comments stripped (`tools/unicore-strip.pl`); Perl 5.32 and later have the tables built in.",
-    "**Change 1 (POSIX).** zeroperl provides `strftime` and `tzset` through `POSIX.pm` (`tools/posix-shim.pm`). The shim uses Time::Piece in default UTC mode and zeroperl's XS functions when a host time zone mode is enabled. These are the two POSIX functions ExifTool 13.55 calls (`lib/Image/ExifTool.pm` lines 2665, 6608 and 6662). Other POSIX functions raise `POSIX::<name> is not supported in zeroperl`.",
-    `**Verification, exiftool -d check.** \`exiftool -d '%Y-%m-%d %H:%M:%S' -DateTimeOriginal FILE\` prints the tag name as well as the value (\`${v4Raw.split("\n")[0] ?? ""}\`). Add \`-s3\` to print only \`2024-01-15 12:00:00\`.`,
+  lines.push("## Notes for go-exiftool-wasm", "");
+  const notes = [
+    "**Time::Local.** Time::Local was never missing: `lib/5.16.3/Time/Local.pm` was in the bundled library. It failed to load because it uses `constant`, and `constant.pm` needed the Unicode tables.",
+    "**Unicode tables.** The zeroperl build deleted `lib/<version>/unicore` (`tools/delete.txt`), and its step to restore `Heavy.pl` read a wrong path. Besides Time::Local, every module that uses `constant` failed to load: Encode, Data::Dumper, Compress::Zlib, IO::Uncompress::*, Time::Piece. zeroperl now keeps the tables for Perl 5.30 and earlier, minus test and source files, with comments stripped (`tools/unicore-strip.pl`); Perl 5.32 and later have the tables built in.",
+    "**POSIX.** zeroperl provides `strftime` and `tzset` through `POSIX.pm` (`tools/posix-shim.pm`). The shim uses Time::Piece in default UTC mode and zeroperl's XS functions when a host time zone mode is enabled. These are the two POSIX functions ExifTool 13.55 calls (`lib/Image/ExifTool.pm` lines 2665, 6608 and 6662). Other POSIX functions raise `POSIX::<name> is not supported in zeroperl`.",
+    `**exiftool -d.** \`exiftool -d '%Y-%m-%d %H:%M:%S' -DateTimeOriginal FILE\` prints the tag name as well as the value (\`${v4Raw.split("\n")[0] ?? ""}\`). Add \`-s3\` to print only \`2024-01-15 12:00:00\`.`,
     `**Time zone behavior.** For the same \`-api TimeZone=EST5EDT,M3.2.0,M11.1.0\` option, \`%z\` gives \`${tzOffset}\` in default UTC mode (I4c). It gives \`${linuxTzOffset}\` with \`ZEROPERL_TZ_RULES=linux\` (I4d). Dates written with an explicit offset are stored as epoch seconds (I2b) and read back in UTC in default mode (I2c).`,
     "**FileModifyDate and date-shift writes need host WASI support.** ExifTool sets file times with `utime` (`path_filestat_set_times`, or `fd_filestat_set_times` through a handle) and replaces files with `rename` and `unlink`. The go-exiftool-wasm WASI host must implement these calls; this report verified them with zeroperl-ts, which needed them added.",
     "**Workarounds in go-exiftool-wasm.** Remove any `POSIX.pm`, `constant.pm`, `Time/Local.pm` or Unicode-table replacements it supplies, so they do not shadow the modules in the zeroperl library.",
-    "**Constraint section.** The changes are to zeroperl's own build files (`tools/delete.txt`, `pipeline/prepare-prefix.sh`) plus new files (`tools/posix-shim.pm`, `tools/unicore-strip.pl` rewritten, `tools/check-prefix.pl`). No Perl or ExifTool source file changed.",
+    "**Changed files.** The changes are to zeroperl's own build files (`tools/delete.txt`, `pipeline/prepare-prefix.sh`) plus new files (`tools/posix-shim.pm`, `tools/unicore-strip.pl` rewritten, `tools/check-prefix.pl`). No Perl or ExifTool source file changed.",
     "**zeroperl.dat.** zeroperl does not produce `zeroperl.dat`; wasm2go does, from `zeroperl.wasm`. Measure size changes on `zeroperl.wasm` here and on the wasm2go output in go-exiftool-wasm.",
   ];
-  corrections.forEach((c, i) => lines.push(`${i + 1}. ${c}`));
+  notes.forEach((c, i) => lines.push(`${i + 1}. ${c}`));
   lines.push("");
 
   lines.push("## Other findings", "");

@@ -9,7 +9,7 @@
  *   linux    glibc        (tz_linux.c)
  *   darwin   macOS libc   (tz_darwin.c)
  *   freebsd  FreeBSD libc (tz_freebsd.c)
- *   windows  UCRT         (tz_windows.c)
+ *   windows  UCRT, or msvcrt for Perl 5.16.3 (tz_windows.c)
  *
  * Without it, or with any other value, local time stays UTC, as before.
  * The variable is read once, at the first call.
