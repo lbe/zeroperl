@@ -36,6 +36,7 @@ The build writes these files to `./output/`:
 | `exiftool.min.pl` | Minified ExifTool, if `BUILD_EXIFTOOL=true` |
 | `prefix-size-report.json`, `prefix-size-report.txt` | The sizes of the Perl library files and the module |
 | `zeroperl-changes-feedback.md` | The ExifTool integration test results, if `BUILD_EXIFTOOL=true` |
+| `LICENSE`, `THIRD_PARTY_NOTICES.md` | The licenses of zeroperl and of the third-party software in the build |
 
 ### Build arguments
 
@@ -237,3 +238,14 @@ Without `ZEROPERL_TZ_WINDOWS`, or if it is malformed, the C runtime's
 default, Pacific time, applies.
 
 [LIMITATIONS.md](LIMITATIONS.md) lists the known differences from native Perl.
+
+## License
+
+zeroperl's own code is under the MIT License in [LICENSE](LICENSE).
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists the third-party software in a build, with the notices and
+licenses that go with it. The build copies both files to `./output`, and each release includes them.
+
+zeroperl is a modified version of Perl. The changes are in `patches/`, `pipeline/` and `stubs/`. The build also
+removes comments and POD from the Perl library files. Each changed file then starts with the copyright and license
+notices of the original and a statement of the change. The standard version of Perl is at
+<https://www.cpan.org/src/5.0/>.

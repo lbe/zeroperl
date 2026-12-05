@@ -26,8 +26,8 @@ flowchart LR
 - Builds a native Perl in `/build/native/prefix` ([build-native-perl.sh](pipeline/build-native-perl.sh)).
 - Installs `Module::ScanDeps` from CPAN. Perl 5.18 and earlier get version 1.31, because later versions need
   a newer `List::Util`.
-- If `BUILD_EXIFTOOL=true`, builds ExifTool, minifies it with Debian's perltidy, and lists the modules it loads
-  in `gen/warmup-inc.txt` ([build-exiftool.sh](pipeline/build-exiftool.sh)).
+- If `BUILD_EXIFTOOL=true`, builds ExifTool, minifies it with Debian's perltidy, adds a header with ExifTool's
+  notices, and lists the modules it loads in `gen/warmup-inc.txt` ([build-exiftool.sh](pipeline/build-exiftool.sh)).
 
 ### wasi-perl
 
@@ -57,9 +57,12 @@ from the start.
 2. It strips the Unicode tables, or removes them for Perl 5.32 and later, which have them built in.
 3. It installs replacements for the `POSIX` and `File::Glob` modules if the build did not make them.
 4. If `TRIM=true`, it runs perltidy over the modules.
-5. It checks that the required modules are there ([check-prefix.pl](tools/check-prefix.pl)), because the WASI Perl
+5. It adds a header to each module that steps 2 and 4 changed
+   ([add-notice-header.pl](tools/add-notice-header.pl)). The header holds the copyright and license notices of the
+   original file and a statement of the change.
+6. It checks that the required modules are there ([check-prefix.pl](tools/check-prefix.pl)), because the WASI Perl
    build ignores make failures.
-6. It writes the files to embed as `gen/zeroperl.h`, `gen/zeroperl_data.c` and `gen/zeroperl_data.bin`.
+7. It writes the files to embed as `gen/zeroperl.h`, `gen/zeroperl_data.c` and `gen/zeroperl_data.bin`.
 
 The stage then runs the tests of the embedded file system and the unit tests of the build tools. If
 `BUILD_EXIFTOOL=true`, it also runs [wasm-smoke.sh](tools/wasm-smoke.sh), which runs ExifTool on sample files with the
@@ -75,7 +78,7 @@ native Perl and the WASI library files. It fails the build if a module is missin
 3. It runs wasm-opt, which adds asyncify, to make `zeroperl.wasm`.
 
 If `ZEROPERL_EMBED_PREFIX=true`, the stage then runs [wasm-smoke.mjs](tools/wasm-smoke.mjs) on the module. It copies
-the build output to `/artifacts`.
+the build output, `LICENSE` and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) to `/artifacts`.
 
 ### final
 

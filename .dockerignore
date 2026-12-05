@@ -7,10 +7,11 @@ tools/node_modules/
 .gitignore
 .gitattributes
 
-# Documentation
+# Documentation. The build copies LICENSE and THIRD_PARTY_NOTICES.md into
+# its output.
 *.md
+!THIRD_PARTY_NOTICES.md
 README*
-LICENSE
 
 # Test artifacts and scripts
 test-*.sh

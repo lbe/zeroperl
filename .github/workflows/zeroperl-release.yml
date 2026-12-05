@@ -164,7 +164,14 @@ jobs:
             output/${{ matrix.name }}/zeroperl.wasm
             output/${{ matrix.name }}/zeroperl_reactor.wasm
             output/${{ matrix.name }}/config.h
+            output/${{ matrix.name }}/LICENSE
+            output/${{ matrix.name }}/THIRD_PARTY_NOTICES.md
           if-no-files-found: error
+
+      - name: Add licenses to Perl prefix (${{ matrix.name }})
+        run: |
+          cp output/${{ matrix.name }}/LICENSE output/${{ matrix.name }}/THIRD_PARTY_NOTICES.md \
+            output/${{ matrix.name }}/perl-wasi-prefix/
 
       - name: Upload Perl prefix (${{ matrix.name }})
         uses: actions/upload-artifact@v7
@@ -177,7 +184,10 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: exiftool-${{ matrix.name }}
-          path: output/${{ matrix.name }}/exiftool.min.pl
+          path: |
+            output/${{ matrix.name }}/exiftool.min.pl
+            output/${{ matrix.name }}/LICENSE
+            output/${{ matrix.name }}/THIRD_PARTY_NOTICES.md
 
   # Compares stubs/tz with the native C library, natively (tests/tz/probe).
   # Debian trixie has glibc 2.41, the version the linux mode reproduces.
@@ -235,6 +245,11 @@ jobs:
                 cp "$dir/$f" "assets/${name}_${f}"
               fi
             done
+          done
+          # The licenses are the same in every build.
+          for f in LICENSE THIRD_PARTY_NOTICES.md; do
+            set -- release-assets/wasm-*/"$f"
+            cp "$1" assets/
           done
           echo "=== Release assets ==="
           ls -lh assets/

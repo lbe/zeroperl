@@ -61,6 +61,7 @@ ENV PERL_VERSION=${PERL_VERSION} \
     REPO_DIR=/build/repo
 
 COPY pipeline/build-native-perl.sh pipeline/build-exiftool.sh /build/repo/pipeline/
+COPY tools/add-notice-header.pl /build/repo/tools/
 RUN chmod +x /build/repo/pipeline/*.sh
 
 RUN /build/repo/pipeline/build-native-perl.sh
@@ -151,6 +152,9 @@ RUN if [ "${ZEROPERL_EMBED_PREFIX}" = "true" ]; then \
       if [ "${BUILD_EXIFTOOL}" = "true" ]; then exiftool_arg="/build/repo/exiftool.min.pl"; fi; \
       node /build/repo/tools/wasm-smoke.mjs /build/wasm/zeroperl.wasm ${exiftool_arg}; \
     fi
+
+# The licenses of zeroperl and of the third-party software in the build.
+COPY LICENSE THIRD_PARTY_NOTICES.md /artifacts/
 
 RUN mkdir -p /artifacts && \
     cp /build/wasm/config.h /build/wasm/zeroperl.wasm /build/wasm/zeroperl_reactor.wasm /artifacts/ && \
