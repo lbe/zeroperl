@@ -168,9 +168,11 @@ jobs:
             output/${{ matrix.name }}/THIRD_PARTY_NOTICES.md
           if-no-files-found: error
 
+      # "Extract artifacts" runs as root in the container, so root owns the
+      # prefix directory.
       - name: Add licenses to Perl prefix (${{ matrix.name }})
         run: |
-          cp output/${{ matrix.name }}/LICENSE output/${{ matrix.name }}/THIRD_PARTY_NOTICES.md \
+          sudo cp output/${{ matrix.name }}/LICENSE output/${{ matrix.name }}/THIRD_PARTY_NOTICES.md \
             output/${{ matrix.name }}/perl-wasi-prefix/
 
       - name: Upload Perl prefix (${{ matrix.name }})
