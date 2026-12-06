@@ -14,6 +14,8 @@ set -e
 #     (Perl >= 5.32) via unicore-strip.pl
 #   - Install the POSIX shim and the File::Glob shim if missing
 #   - Run perltidy over all .pm/.pl files (optional TRIM step)
+#   - Add a notice header to each .pm/.pl file changed by the two steps
+#     above, via add-notice-header.pl
 #   - Check the prefix contents via check-prefix.pl
 #   - Generate the SFS header (zeroperl.h) via sfs.js
 
@@ -81,6 +83,11 @@ fi
 
 node "$REPO_DIR/tools/delete.js" "$REPO_DIR/tools/delete.txt" /zeroperl "$PERL_VERSION"
 
+# Unchanged copy of the library files. The notice headers below take the
+# copyright and license notices from it.
+PRISTINE="$(mktemp -d)"
+cp -a /zeroperl/. "$PRISTINE/"
+
 # Unicode tables. Perl 5.30 and earlier load them at run time through
 # utf8_heavy.pl (constant.pm, \w, \p{...} and case mapping above Latin-1
 # need them), so they are kept with unused files removed and comments
@@ -90,7 +97,7 @@ perl "$REPO_DIR/tools/unicore-strip.pl" --perl-version "$PERL_VERSION" \
     "/zeroperl/lib/$PERL_VERSION"
 
 # POSIX is not built for WASI (noextensions in hints-wasi.sh). Install the
-# pure-Perl shim, which provides strftime and tzset through Time::Piece.
+# shim, which provides strftime and tzset.
 if [ ! -f "/zeroperl/lib/$PERL_VERSION/POSIX.pm" ] && \
    [ ! -f "/zeroperl/lib/$PERL_VERSION/wasm32-wasi/POSIX.pm" ]; then
     cp "$REPO_DIR/tools/posix-shim.pm" "/zeroperl/lib/$PERL_VERSION/POSIX.pm"
@@ -135,9 +142,32 @@ if [ "$TRIM" = "true" ]; then
     rm -f "$TIDY_LIST"
 fi
 
-# Fail the build if modules zeroperl needs at run time are missing. The
-# Perl 5.16-5.18 build ignores make failures, so this is the first check
-# that would notice a module left out of the prefix.
+# Removing comments and POD also removes copyright and license notices, and
+# the Artistic License requires each changed file to say how it was changed.
+# Each changed file gets its original notices and that statement back as a
+# comment header.
+SITE_PERL="$NATIVE_DIR/prefix/lib/perl5/site_perl/$PERL_VERSION"
+find /zeroperl -type f \( -name '*.pl' -o -name '*.pm' \) | sort | while IFS= read -r file; do
+    rel="${file#/zeroperl/}"
+    [ -f "$PRISTINE/$rel" ] || continue
+    cmp -s "$file" "$PRISTINE/$rel" && continue
+    origin="Perl $PERL_VERSION"
+    sub="${rel#lib/$PERL_VERSION/wasm32-wasi/}"
+    if [ "$BUILD_EXIFTOOL" = "true" ] && [ "$sub" != "$rel" ] && [ -f "$SITE_PERL/$sub" ]; then
+        origin="ExifTool $EXIFTOOL_VERSION"
+    fi
+    case "$rel" in
+        */unicore/*) change="comments and blank lines removed" ;;
+        *) change="comments and POD removed, code reformatted by perltidy" ;;
+    esac
+    perl "$REPO_DIR/tools/add-notice-header.pl" --original "$PRISTINE/$rel" \
+        --origin "$origin" --change "$change" "$file"
+done
+rm -rf "$PRISTINE"
+
+# Fail the build if modules zeroperl needs at run time are missing. The WASI
+# Perl build ignores make failures, so this is the first check that would
+# notice a module left out of the prefix.
 perl "$REPO_DIR/tools/check-prefix.pl" --prefix /zeroperl --perl-version "$PERL_VERSION"
 
 mkdir -p "$REPO_DIR/gen"

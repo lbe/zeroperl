@@ -35,11 +35,15 @@ jobs:
             shrink-mode: full
             embed-prefix: true
             build-exiftool: true
+            # Native Strawberry Perl reference for the windows mode.
+            tz-windows-golden: tests/tz/golden/windows-5.16.3.txt
           - name: exiftool-5.42.2
             perl-version: ${{ inputs.perl-version-latest || '5.42.2' }}
             shrink-mode: full
             embed-prefix: true
             build-exiftool: true
+            # Native Strawberry Perl reference for the windows mode.
+            tz-windows-golden: tests/tz/golden/windows-5.42.3.txt
           - name: perl-only-5.16.3
             perl-version: ${{ inputs.perl-version-legacy || '5.16.3' }}
             shrink-mode: off
@@ -113,22 +117,8 @@ jobs:
       - name: Shrink manifest determinism (${{ matrix.name }})
         if: ${{ matrix.shrink-mode != 'off' }}
         run: |
-          SFS_COMPRESS="true"
-          docker build \
-            --target wasi-perl \
-            --build-arg PERL_VERSION=${{ matrix.perl-version }} \
-            --build-arg EXIFTOOL_VERSION=${{ inputs.exiftool-version || '13.55' }} \
-            --build-arg BUILD_EXIFTOOL=${{ matrix.build-exiftool }} \
-            --build-arg TRIM=true \
-            --build-arg ZEROPERL_SHRINK=${{ matrix.shrink-mode }} \
-            --build-arg ZEROPERL_SFS_COMPRESS=${SFS_COMPRESS} \
-            --build-arg ZEROPERL_EMBED_PREFIX=${{ matrix.embed-prefix }} \
-            -t zeroperl:${{ matrix.name }}-wasi-determinism .
-
-          manifest_cmd='for f in /build/repo/gen/traced-files.txt /build/repo/gen/xs-static-ext.txt /build/repo/gen/hints-static-ext.fragment /build/repo/gen/wasm-auto-libs.txt /build/repo/gen/xs_init.inc; do if [ -f "$f" ]; then sha256sum "$f"; else echo "MISSING  $f"; fi; done'
-          docker run --rm zeroperl:${{ matrix.name }}-wasi sh -lc "$manifest_cmd" | sort > /tmp/manifest-${{ matrix.name }}-a.txt
-          docker run --rm zeroperl:${{ matrix.name }}-wasi-determinism sh -lc "$manifest_cmd" | sort > /tmp/manifest-${{ matrix.name }}-b.txt
-          diff -u /tmp/manifest-${{ matrix.name }}-a.txt /tmp/manifest-${{ matrix.name }}-b.txt
+          docker run --rm zeroperl:${{ matrix.name }}-wasi \
+            /build/repo/tools/check-wasm-shrink-determinism.sh
 
       - name: Extract artifacts (${{ matrix.name }})
         run: |
@@ -156,6 +146,16 @@ jobs:
         if: ${{ matrix.build-exiftool == true && matrix.embed-prefix == true }}
         run: make test-integration OUTPUT=output/${{ matrix.name }}
 
+      # Compares the windows mode with native Windows Perl, measured on
+      # Windows (tests/tz/golden). The tables are for the default versions.
+      - name: Windows time zone conformance (${{ matrix.name }})
+        if: ${{ matrix.tz-windows-golden && (matrix.perl-version == '5.16.3' || matrix.perl-version == '5.42.2') }}
+        run: |
+          node tools/tz-conformance.mjs \
+            --wasm output/${{ matrix.name }}/zeroperl.wasm \
+            --exiftool output/${{ matrix.name }}/exiftool.min.pl \
+            --mode windows --golden ${{ matrix.tz-windows-golden }}
+
       - name: Upload WASM artifacts (${{ matrix.name }})
         uses: actions/upload-artifact@v7
         with:
@@ -164,7 +164,16 @@ jobs:
             output/${{ matrix.name }}/zeroperl.wasm
             output/${{ matrix.name }}/zeroperl_reactor.wasm
             output/${{ matrix.name }}/config.h
+            output/${{ matrix.name }}/LICENSE
+            output/${{ matrix.name }}/THIRD_PARTY_NOTICES.md
           if-no-files-found: error
+
+      # "Extract artifacts" runs as root in the container, so root owns the
+      # prefix directory.
+      - name: Add licenses to Perl prefix (${{ matrix.name }})
+        run: |
+          sudo cp output/${{ matrix.name }}/LICENSE output/${{ matrix.name }}/THIRD_PARTY_NOTICES.md \
+            output/${{ matrix.name }}/perl-wasi-prefix/
 
       - name: Upload Perl prefix (${{ matrix.name }})
         uses: actions/upload-artifact@v7
@@ -177,7 +186,55 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: exiftool-${{ matrix.name }}
-          path: output/${{ matrix.name }}/exiftool.min.pl
+          path: |
+            output/${{ matrix.name }}/exiftool.min.pl
+            output/${{ matrix.name }}/LICENSE
+            output/${{ matrix.name }}/THIRD_PARTY_NOTICES.md
+
+  # Compares stubs/tz with the native C library, natively (tests/tz/probe).
+  # Debian trixie has glibc 2.41, the version the linux mode reproduces.
+  tz-native-linux:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Install compiler, perl and zone files
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends gcc libc6-dev perl tzdata
+
+      - name: Compare linux mode with glibc
+        run: |
+          sh tests/tz/probe/glibc-extra.sh /usr/share/zoneinfo /tmp/tz-extra
+          EXTRA_SPECS=/tmp/tz-extra/specs.txt \
+            sh tests/tz/probe/compare.sh linux /usr/share/zoneinfo /tmp/tz-linux -q
+
+  tz-native-darwin:
+    runs-on: macos-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Compare darwin mode with macOS libc
+        run: sh tests/tz/probe/compare.sh darwin /var/db/timezone/zoneinfo /tmp/tz-darwin -q
+
+  # FreeBSD 15.0, the release whose libc the freebsd mode reproduces, in a
+  # VM on a Linux runner.
+  tz-native-freebsd:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Compare freebsd mode with FreeBSD libc
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "15.0"
+          run: |
+            freebsd-version
+            sh tests/tz/probe/compare.sh freebsd /usr/share/zoneinfo /tmp/tz-freebsd -q
 
   publish:
     needs: build
@@ -206,6 +263,11 @@ jobs:
                 cp "$dir/$f" "assets/${name}_${f}"
               fi
             done
+          done
+          # The licenses are the same in every build.
+          for f in LICENSE THIRD_PARTY_NOTICES.md; do
+            set -- release-assets/wasm-*/"$f"
+            cp "$1" assets/
           done
           echo "=== Release assets ==="
           ls -lh assets/

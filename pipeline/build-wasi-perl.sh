@@ -8,8 +8,9 @@ set -e
 # configures for cross-compilation, builds libperl.a and the perl binary,
 # and installs into /zeroperl.
 #
-# Supports Perl 5.16.3 through 5.42.2 with version-specific workarounds
-# for older releases (OLD_PERL path for ≤5.18).
+# The supported release lines are Perl 5.16.3 and 5.42.x. There are also
+# version-specific workarounds for the releases between them, except 5.20.x,
+# which is rejected below. OLD_PERL is the path for 5.18 and earlier.
 
 PERL_VERSION="${PERL_VERSION:-5.42.2}"
 URLPERL="https://www.cpan.org/src/5.0/perl-${PERL_VERSION}.tar.gz"
@@ -57,7 +58,7 @@ sed -e "s|__STUBS_DIR__|$REPO_DIR/stubs|g" \
     "$REPO_DIR/pipeline/hints-wasi.sh" > "$WASM_DIR/hints/wasi.sh"
 
 # 5.38.x: PL_cur_locale_obj referenced under wrong #ifdef guard in perl.c
-# and locale.c — prevent USE_POSIX_2008_LOCALE from being defined.
+# and locale.c. Prevent USE_POSIX_2008_LOCALE from being defined.
 # Also remove 're' from static_ext: regcomp.c symbols duplicated in re.a
 # for this version (get_ANYOFHbbm_contents etc.).
 if [ "$PERL_MAJOR" -eq 5 ] && [ "$PERL_MINOR" -eq 38 ]; then
@@ -71,7 +72,7 @@ static_ext='mro Time/HiRes File/Glob Sys/Hostname PerlIO/via PerlIO/mmap PerlIO/
 HINTS_538
 fi
 
-# Append version-specific hint overrides for 5.20 and earlier
+# Append version-specific hint overrides for 5.18 and earlier
 if [ "$OLD_PERL" = 1 ]; then
     # Add -Wno-return-mismatch to ccflags/cppflags by appending to the
     # hints file.  The variables are expanded when Configure sources the
@@ -204,8 +205,8 @@ ln -f "$PWD"/README.* .. 2>/dev/null || true
 # Build
 if [ "$OLD_PERL" = 1 ]; then
     if [ "$PERL_MAJOR" -eq 5 ] && [ "$PERL_MINOR" -ge 20 ]; then
-        # Perl 5.20: transitional build — Makefile handles hostperl symlink,
-        # but needs the same uudmap fixes and Errno stub as older versions.
+        # Perl 5.20 (not reached, as 5.20.x is rejected above): the Makefile
+        # handles the hostperl symlink, but needs the same uudmap fixes and Errno stub as older versions.
 
         # Pre-generate uudmap headers
         if [ -x "$NATIVE_DIR/generate_uudmap" ]; then

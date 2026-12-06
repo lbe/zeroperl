@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // tests/sfs/test-generator.js
 // Unit-style tests for tools/sfs.js output generation only.
-// Limitation: these tests do not execute stubs/zeroperl.c runtime decode path;
-// runtime behavior must be validated separately in integration tests.
+// They do not run the code that reads this output at run time
+// (stubs/sfs_runtime.c), which test-sfs.c tests.
 //
 // Run: node tests/sfs/test-generator.js
 "use strict";
@@ -338,7 +338,7 @@ test("dotfiles are excluded", () => {
 });
 
 test("generated C source embeds original file contents correctly", () => {
-  // Run sfs.js twice on the same corpus and compare -- ensures determinism
+  // Run sfs.js twice on the same corpus and compare the output.
   const dir = makeTmpDir();
   const outA = makeTmpHeader();
   const outB = outA.replace(".h", "_b.h");
@@ -361,10 +361,7 @@ test("generated C source embeds original file contents correctly", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Summary
-// ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
-// Phase 3: --compress mode
+// --compress mode
 // ---------------------------------------------------------------------------
 
 test("--compress: codec=1 for all entries", () => {

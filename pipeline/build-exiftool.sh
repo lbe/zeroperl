@@ -3,10 +3,11 @@ set -e
 
 # Build ExifTool natively and install it into the native prefix.
 # Also generates a "warmup" module list (the set of .pm files ExifTool
-# loads at startup) which is used by the SFS builder to ensure those
-# files are present in the embedded prefix.
+# loads at startup), which the shrink tracer uses so that those files stay
+# in the prefix.
 # Finally strips signal handlers and runs perltidy to produce a
-# minified exiftool.min.pl for size-sensitive builds.
+# minified exiftool.min.pl for size-sensitive builds, and adds a header with
+# ExifTool's notices (tools/add-notice-header.pl).
 
 EXIFTOOL_VERSION="${EXIFTOOL_VERSION:-13.55}"
 NATIVE_DIR="${NATIVE_DIR:-/build/native}"
@@ -42,7 +43,16 @@ mkdir -p "$(dirname "$WARMUP_INC_OUT")"
     | sort -u > "$WARMUP_INC_OUT"
 
 cd "$REPO_DIR"
+EXIFTOOL_ORIG="$(mktemp)"
+cp "$NATIVE_DIR/prefix/bin/exiftool" "$EXIFTOOL_ORIG"
 sed -i "/\$SIG{INT}\\s*=\\s*'SigInt';/d" "$NATIVE_DIR/prefix/bin/exiftool"
 sed -i "/\$SIG{CONT}\\s*=\\s*'SigCont';/d" "$NATIVE_DIR/prefix/bin/exiftool"
 perltidy --delete-block-comments --delete-side-comments --delete-pod \
     "$NATIVE_DIR/prefix/bin/exiftool" -o "$REPO_DIR/exiftool.min.pl"
+# Put back the copyright and license notices that perltidy removed, and say
+# how the file was changed.
+"$PERL" "$REPO_DIR/tools/add-notice-header.pl" --original "$EXIFTOOL_ORIG" \
+    --origin "ExifTool $EXIFTOOL_VERSION" \
+    --change "INT and CONT signal handlers, comments and POD removed, code reformatted by perltidy" \
+    "$REPO_DIR/exiftool.min.pl"
+rm -f "$EXIFTOOL_ORIG"

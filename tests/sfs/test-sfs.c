@@ -16,7 +16,7 @@
 
 /*
  * Local mirror of the sfs_entry struct defined in the generated header.
- * We keep our own copy so the test harness does not depend on a specific
+ * We keep our own copy so the test does not depend on a specific
  * zeroperl.h generation (the struct layout is stable).
  */
 struct sfs_entry {

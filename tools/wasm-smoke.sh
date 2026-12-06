@@ -1,15 +1,16 @@
 #!/bin/sh
 set -e
 
-# Runs exiftool.min.pl against the smoke corpus with the NATIVE build Perl
-# (or the host perl for local output), with PERL5LIB pointing at the wasm
-# prefix, and records any "Can't locate" paths in gen/wasm-missing-paths.txt.
+# Runs exiftool.min.pl on the smoke samples with a native Perl that loads its
+# modules from the WASI library files. Fails if a module is missing, and writes
+# the missing paths to gen/wasm-missing-paths.txt.
 #
-# This does not run zeroperl.wasm. The native Perl has its own POSIX and
-# Unicode tables on @INC, so a missing XS module or missing unicore tables in
-# the wasm prefix go unnoticed here; failures caught by eval { require ... }
-# are not logged either. tools/wasm-smoke.mjs, tools/wasm-unit.mjs and
-# tools/exiftool-integration.mjs test the real wasm.
+# In the build image, the native Perl sees only the WASI library files. On the
+# host, it loads ExifTool's modules from ./output and core modules from the host
+# Perl, whose version may differ.
+#
+# This does not run zeroperl.wasm. tools/wasm-smoke.mjs, tools/wasm-unit.mjs and
+# tools/exiftool-integration.mjs do.
 
 ROOT="${1:-.}"
 SMOKE_SRC="$ROOT/tests/smoke"
@@ -35,13 +36,12 @@ if [ -f "/build/repo/exiftool.min.pl" ] && [ -d "/zeroperl/lib" ] && [ -x "/buil
     PERL_BIN="/build/native/prefix/bin/perl"
     EXIFTOOL_SCRIPT="/build/repo/exiftool.min.pl"
     PERL_LIB_BASE="$(find_perl_lib_base /zeroperl/lib)"
-    USE_ARCH_LIB=1
+    IN_IMAGE=1
 elif [ -f "$ROOT/output/exiftool.min.pl" ] && [ -d "$ROOT/output/perl-wasi-prefix/lib" ]; then
     PERL_BIN="${PERL_BIN:-perl}"
     EXIFTOOL_SCRIPT="$ROOT/output/exiftool.min.pl"
     PERL_LIB_BASE="$(find_perl_lib_base "$ROOT/output/perl-wasi-prefix/lib")"
-    PERL_SITE_BASE="$(find_perl_lib_base "$ROOT/output/perl-wasi-prefix/lib/site_perl" 2>/dev/null || true)"
-    USE_ARCH_LIB=0
+    IN_IMAGE=0
 else
     echo "error: unsupported layout; expected either wasi build container layout or local output artifacts" >&2
     exit 1
@@ -53,11 +53,9 @@ if [ -z "$PERL_LIB_BASE" ]; then
 fi
 
 ARCH_LIB="$PERL_LIB_BASE/wasm32-wasi"
-if [ "$USE_ARCH_LIB" -eq 1 ]; then
-    if [ ! -d "$ARCH_LIB" ]; then
-        echo "error: missing arch lib directory: $ARCH_LIB" >&2
-        exit 1
-    fi
+if [ ! -d "$ARCH_LIB" ]; then
+    echo "error: missing arch lib directory: $ARCH_LIB" >&2
+    exit 1
 fi
 
 decode_b64() {
@@ -73,18 +71,25 @@ decode_b64 "$SMOKE_SRC/sample.jpg.b64" "$SMOKE_TMP/sample.jpg"
 decode_b64 "$SMOKE_SRC/sample.tiff.b64" "$SMOKE_TMP/sample.tiff"
 cp "$SMOKE_SRC/sample.xmp" "$SMOKE_TMP/sample.xmp"
 
-if [ "$USE_ARCH_LIB" -eq 1 ]; then
-    PERL5LIB="$ARCH_LIB:$PERL_LIB_BASE"
+# SMOKE_LIB: where to load modules from. HIDE_INC: the native Perl's own
+# directories to remove from @INC, so that they cannot supply a missing module.
+unset PERL5LIB
+if [ "$IN_IMAGE" -eq 1 ]; then
+    SMOKE_LIB="$ARCH_LIB:$PERL_LIB_BASE"
+    HIDE_INC="$("$PERL_BIN" -e 'print join ",", grep { !ref } @INC')"
 else
-    PERL5LIB="$PERL_LIB_BASE"
-    if [ -n "${PERL_SITE_BASE:-}" ]; then
-        PERL5LIB="$PERL_SITE_BASE:$PERL5LIB"
-    fi
+    ARCH_LIB="$(cd "$ARCH_LIB" && pwd)"
+    SMOKE_LIB="$SMOKE_TMP/lib"
+    mkdir -p "$SMOKE_LIB/File"
+    ln -s "$ARCH_LIB/Image" "$SMOKE_LIB/Image"
+    ln -s "$ARCH_LIB/File/RandomAccess.pm" "$SMOKE_LIB/File/RandomAccess.pm"
+    HIDE_INC="$("$PERL_BIN" -MConfig -e '
+        my %core = map { $_ => 1 } @Config{qw(privlibexp archlibexp)};
+        print join ",", grep { !ref && !$core{$_} } @INC')"
 fi
-export PERL5LIB
 
 run_smoke_cmd() {
-    if ! "$PERL_BIN" "$EXIFTOOL_SCRIPT" "$@" >>"$LOG_FILE" 2>&1; then
+    if ! PERL5LIB="$SMOKE_LIB" "$PERL_BIN" "-M-lib=$HIDE_INC" "$EXIFTOOL_SCRIPT" "$@" >>"$LOG_FILE" 2>&1; then
         return 1
     fi
     return 0

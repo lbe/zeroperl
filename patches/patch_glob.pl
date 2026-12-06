@@ -84,7 +84,7 @@ while ($i < @lines) {
 
     # -----------------------------------------------------------------------
     # 3. Replace the #ifdef HAS_PASSWD block that uses getpwnam().
-    #    No DOSISH branch here — just stub it out.
+    #    It has no DOSISH branch, so replace the whole block.
     # -----------------------------------------------------------------------
     if (   $line =~ $RE_IFDEF_HAS_PWD
         && join("", @lines[$i .. $i + 20]) =~ $RE_HAS_GETPWNAM)
@@ -102,7 +102,7 @@ while ($i < @lines) {
 my $out_str = join("", @out);
 
 # ---------------------------------------------------------------------------
-# Post-flight checks: make sure none of the removed symbols leaked through.
+# Check that none of the removed symbols are left.
 # ---------------------------------------------------------------------------
 push @errors, "pwd.h include block still present" if $out_str =~ /#ifdef I_PWD/;
 push @errors, "getpwuid block not replaced"       if $out_str =~ /getpwuid/;

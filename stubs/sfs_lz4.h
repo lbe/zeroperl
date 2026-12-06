@@ -14,7 +14,7 @@ typedef struct {
   size_t dst_rem;
 } SfsLz4State;
 
-// Centralized failure path keeps EIO policy and context cleanup consistent.
+// Every failure frees the context and sets EIO here.
 static inline int sfs_lz4_fail(LZ4F_dctx *ctx) {
   LZ4F_freeDecompressionContext(ctx);
   errno = EIO;

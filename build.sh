@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end build: container build → artifacts.
+# Builds the image, copies the artifacts to ./output and tests them.
 
 set -euo pipefail
 
@@ -17,7 +17,8 @@ show_help() {
   cat <<'EOF'
 Usage: ./build.sh run [shrink-mode]
 
-End-to-end build: container build → artifact extract.
+Builds the image, copies the artifacts to ./output and tests them.
+The tests need Node.js, npm and make.
 
 Arguments:
   run              Required to execute the build (prevents accidental runs)
@@ -79,7 +80,7 @@ if [ "${ZEROPERL_SHRINK}" = "full" ]; then
   WASM_OPT_FLAGS="--gufa ${WASM_OPT_FLAGS}"
 fi
 
-# Optional: container builder RAM. See README / container build --help.
+# Memory for the container build. See container build --help.
 CONTAINER_BUILD_MEMORY="${CONTAINER_BUILD_MEMORY:-5G}"
 BUILD_MEM=()
 if [ -n "${CONTAINER_BUILD_MEMORY}" ]; then
@@ -111,6 +112,9 @@ mkdir -p output
 
 mkdir -p "${PWD}/output"
 ${CONTAINER_CMD} run --rm zeroperl:latest sh -c 'cd /artifacts && tar cf - .' | tar xf - -C "${PWD}/output"
+
+# The tests need the Node packages.
+make tools/node_modules
 
 # Core smoke test: wasm-smoke.mjs runs core + core-mod (+ ExifTool if available)
 if [ "${ZEROPERL_EMBED_PREFIX}" = "true" ]; then

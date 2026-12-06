@@ -13,7 +13,7 @@ is( Time::Local::timegm( 0, 0, 12, 15, 0, 2024 ), 1705320000,
 is( Time::Local::timegm( 59, 59, 23, 31, 11, 1969 ), -1, 'timegm before the epoch' );
 is( Time::Local::timegm( 0, 0, 0, 29, 1, 2024 ), 1709164800, 'timegm on a leap day' );
 
-# wasi-libc ignores TZ, so local time is UTC.
+# ZEROPERL_TZ_RULES is not set, so local time is UTC.
 is( Time::Local::timelocal( 0, 0, 12, 15, 0, 2024 ), 1705320000,
     'timelocal equals timegm (local time is UTC under WASI)' );
 

@@ -1,5 +1,5 @@
 #!/usr/bin/perl
-# Core module smoke test — exercises core Perl modules via Core::TestMod.
+# Core module smoke test. Runs the checks in Core::TestMod.
 # Prints "CORE_SMOKE_OK" on success, dies with diagnostics on failure.
 
 use strict;

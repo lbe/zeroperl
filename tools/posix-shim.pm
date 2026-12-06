@@ -11,6 +11,12 @@ package POSIX;
 #
 # Every other POSIX function dies with a message that names the function.
 #
+# When ZEROPERL_TZ_RULES selects a time zone mode (stubs/tz), strftime and
+# tzset are instead zeroperl's XS functions ZeroPerl::TZ::strftime and
+# ZeroPerl::TZ::tzset (stubs/tz_posix.c), which do what the native POSIX
+# extension does on the host that the mode reproduces. The rest of this
+# comment describes the functions used without a mode.
+#
 # pipeline/prepare-prefix.sh installs this file as lib/<version>/POSIX.pm
 # only when the build did not produce a real POSIX.pm.
 #
@@ -20,8 +26,8 @@ package POSIX;
 #           normalises the fields with mini_mktime, like POSIX::strftime.
 #   >= 1.30: _strftime(fmt, epoch, islocal = 1)
 # For >= 1.30 the shim normalises the fields itself, converts them to an
-# epoch as UTC and formats that epoch with gmtime. wasi-libc ignores TZ,
-# so local time and UTC are the same in zeroperl.
+# epoch as UTC and formats that epoch with gmtime. Without a mode, local
+# time and UTC are the same in zeroperl.
 #
 # Known differences, none of which affect ExifTool (it passes six fields):
 #   - Perl 5.16's POSIX::strftime keeps a wday passed by the caller, so
@@ -133,6 +139,12 @@ sub tzset {
     _load_time_piece();
     Time::Piece::_tzset();
     return;
+}
+
+if ( defined &ZeroPerl::TZ::active && ZeroPerl::TZ::active() ) {
+    no warnings 'redefine';
+    *strftime = \&ZeroPerl::TZ::strftime;
+    *tzset    = \&ZeroPerl::TZ::tzset;
 }
 
 sub AUTOLOAD {
