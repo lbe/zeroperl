@@ -184,7 +184,7 @@ also publishes a release. It builds Perl 5.16.3 and 5.42.2, each with and withou
 | Unit and integration tests | Runs the same tests as the `final` stage |
 | Shrink determinism | Runs the trace twice in the `wasi-perl` image and compares the results |
 | Windows time zones | Compares `windows` mode with tables measured in native Windows Perl |
-| Linux and macOS time zones | Compares `linux` and `darwin` modes with the native C library |
+| Linux, macOS and FreeBSD time zones | Compares `linux`, `darwin` and `freebsd` modes with the native C library. FreeBSD 15.0 runs in a VM |
 
 [check-wasm-shrink-determinism.sh](tools/check-wasm-shrink-determinism.sh) runs the trace twice and compares the
 results. See [Shrunk builds](README.md#shrunk-builds) for the command.

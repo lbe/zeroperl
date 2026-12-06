@@ -220,6 +220,22 @@ jobs:
       - name: Compare darwin mode with macOS libc
         run: sh tests/tz/probe/compare.sh darwin /var/db/timezone/zoneinfo /tmp/tz-darwin -q
 
+  # FreeBSD 15.0, the release whose libc the freebsd mode reproduces, in a
+  # VM on a Linux runner.
+  tz-native-freebsd:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Compare freebsd mode with FreeBSD libc
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "15.0"
+          run: |
+            freebsd-version
+            sh tests/tz/probe/compare.sh freebsd /usr/share/zoneinfo /tmp/tz-freebsd -q
+
   publish:
     needs: build
     runs-on: ubuntu-latest
